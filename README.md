@@ -1,11 +1,13 @@
 # Stock Analytics Agent - 股市投资分析助手
 
+[English](README.en.md) | 简体中文
+
 > 🚀 **V3.1 升级** - 2026年11月
 > - **数据地基**：FullQuote（PE/PB/52 周/换手/量比）+ 市场总览 + 持仓快照
 > - **计算层**：区间收益 / 回撤 / 波动 / 相关性 / beta 由工具计算，不靠心算
 > - **调用治理**：单轮 ≤8 次、同参去重、递归上限
 > - **报告输出**：`--out` 落盘 + 结构检查 + 合规词表
-> - **双模式**：harness 直读（模式1）+ LangChain.js 独立 CLI Agent（模式2）
+> - **双模式**：托管 Agent 直读技能包（模式1）+ 自托管 LangChain.js CLI Agent（模式2）
 > - **25 个投资 skill**，口径统一、可核验、含空方论点
 
 ## 项目简介
@@ -14,7 +16,7 @@ Stock Analytics Agent 是一个基于大语言模型（LLM）的股市投资分�
 
 ## 核心特点
 
-- **🤖 双模式运行**：既可作为 harness 技能集被 IDE Agent 直读，也可作为独立 CLI Agent 对话
+- **🤖 双模式架构**：一套技能资产、两种运行时——**声明式托管**：`AGENTS.md` + skills + 取数 CLI 组成 Agent Skill Pack，由 IDE Agent 直接加载并复用宿主 LLM；**命令式自托管**：内置模型与工具循环的独立 LangChain.js CLI Agent
 - **📊 多维度分析**：覆盖 A股、港股、美股、债券、ETF、基金等多个投资品种
 - **🎯 智能持仓管理**：读取 `position.md` 自动调用对应分析技能
 - **🧮 计算层**：收益、回撤、波动、相关性与 beta 由工具计算，回答不靠心算
@@ -26,12 +28,12 @@ Stock Analytics Agent 是一个基于大语言模型（LLM）的股市投资分�
 
 ## 两种使用方式
 
-> 按场景选择，可随时切换。两者共享同一套 skill 与数据层，逻辑零分叉。
+> 按场景选择，可随时切换。两者共享 skill 正文与数据层；编排层各自实现——模式 1 的路由在 `AGENTS.md`，模式 2 的路由在 system prompt + tools。
 
-| | 模式 1 · harness 直读 | 模式 2 · 独立 CLI Agent |
+| | 模式 1 · 托管 Agent（技能包直读） | 模式 2 · 自托管 CLI Agent |
 |---|---|---|
 | **适用** | Trae / Cursor / Codex 等 IDE Agent | 终端独立对话，无需 IDE |
-| **LLM** | 由 harness 提供，无需配置 | 需 `.env` 配置 API key / 模型 |
+| **LLM** | 由 IDE Agent 提供，无需配置 | 需 `.env` 配置 API key / 模型 |
 | **启动** | 把 `AGENTS.md` 给 Agent 即可 | `bun run main.ts --ask "..."` |
 | **数据** | Agent 调 CLI 取数 | Agent 内置 11 个 tools 取数 |
 | **场景** | 开发环境顺手分析 | 脚本化、多轮 REPL、管道集成 |
@@ -48,44 +50,6 @@ bun run main.ts --ask "生成今日持仓日报" --out reports/daily_report_2026
 # 多轮对话（REPL，输入 exit 退出）
 bun run main.ts --agent
 ```
-
-## 系统架构
-
-```mermaid
-graph TB
-    subgraph Agent["🤖 Agent 层 · 两种使用模式"]
-        direction LR
-        M1["模式 1 · harness 直读<br/>Trae/Cursor/Codex<br/>读 AGENTS.md + skills + position.md"]
-        M2["模式 2 · 独立 CLI<br/>--ask / --agent<br/>LangChain.js + .env LLM"]
-    end
-
-    subgraph Skill["📚 Skill 层 · .agents/"]
-        S1["25 个投资 skill<br/>stock-deep-analysis 等"]
-        S2["3 个 business skill<br/>html-report / report-review<br/>skill-quality-review"]
-        S3["3 个 dev skill<br/>belos-street / bun / grill-me"]
-    end
-
-    subgraph Data["⚙️ 数据层 · src/"]
-        CLI["main.ts<br/>cli / data / agent / format"]
-        STATS["stats.ts<br/>收益 / 回撤 / 波动 / corr / beta"]
-        SDK["行情 / 基金 / K线 / 股息"]
-    end
-
-    Market["东方财富 / 天天基金<br/>A股 · 港股 · 美股 · 基金"]
-
-    M1 -->|"load_skill + 调 CLI"| Skill
-    M2 -->|"11 个 tools + load_skill"| Skill
-    M1 --> Data
-    M2 --> Data
-    CLI --> STATS
-    CLI --> SDK
-    SDK --> Market
-```
-
-**分层说明**：
-- **Agent 层**：决定「怎么用」——harness 直读 or LangChain.js 对话
-- **Skill 层**：投资方法论（口径纪律、空方论点、估值框架），渐进式加载不爆上下文
-- **数据层**：`main.ts` → `src/` → 行情/基金/K线/股息，两种模式共享；计算层负责收益、回撤、波动与相关性
 
 ## Agent 工具（11 个）
 
@@ -201,6 +165,44 @@ graph TB
 | 基金对比 | 多基金对比 | fund-comparison |
 | 资产配置 | 配置、再平衡、仓位 | asset-allocation-rebalancing |
 
+## 系统架构
+
+```mermaid
+graph TB
+    subgraph Agent["🤖 Agent 层 · 两种使用模式"]
+        direction LR
+        M1["模式 1 · 托管 Agent 直读<br/>Trae/Cursor/Codex<br/>读 AGENTS.md + skills + position.md"]
+        M2["模式 2 · 独立 CLI<br/>--ask / --agent<br/>LangChain.js + .env LLM"]
+    end
+
+    subgraph Skill["📚 Skill 层 · .agents/"]
+        S1["25 个投资 skill<br/>stock-deep-analysis 等"]
+        S2["3 个 business skill<br/>html-report / report-review<br/>skill-quality-review"]
+        S3["3 个 dev skill<br/>belos-street / bun / grill-me"]
+    end
+
+    subgraph Data["⚙️ 数据层 · src/"]
+        CLI["main.ts<br/>cli / data / agent / format"]
+        STATS["stats.ts<br/>收益 / 回撤 / 波动 / corr / beta"]
+        SDK["行情 / 基金 / K线 / 股息"]
+    end
+
+    Market["东方财富 / 天天基金<br/>A股 · 港股 · 美股 · 基金"]
+
+    M1 -->|"load_skill + 调 CLI"| Skill
+    M2 -->|"11 个 tools + load_skill"| Skill
+    M1 --> Data
+    M2 --> Data
+    CLI --> STATS
+    CLI --> SDK
+    SDK --> Market
+```
+
+**分层说明**：
+- **Agent 层**：决定「谁来跑 LLM 循环」——托管 IDE Agent 直读 or 自托管 LangChain.js
+- **Skill 层**：投资方法论（口径纪律、空方论点、估值框架），渐进式加载不爆上下文
+- **数据层**：`main.ts` → `src/` → 行情/基金/K线/股息，两种模式共享；计算层负责收益、回撤、波动与相关性
+
 ## 快速开始
 
 ### 1. 环境自检与安装
@@ -239,7 +241,7 @@ DEFAULT_MODEL=deepseek-flash                 # 模型名因供应商而异
 # OPENAI_APPEND_V1=false                    # Azure/网关需保留原 URL 时关闭补 /v1
 ```
 
-> 模式 1（harness）无需 `.env`，由 IDE Agent 自带 LLM。
+> 模式 1（托管模式）无需 `.env`，由 IDE Agent 自带 LLM。
 
 ### 4. 冒烟测试与自检
 
