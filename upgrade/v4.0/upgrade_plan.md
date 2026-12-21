@@ -137,6 +137,8 @@ P1（可选，不占冻结名额前先评估）：
 
 ## 3. 运行时设计
 
+> LangGraph 化落地路径（外层 StateGraph + 局部 agentic、`interrupt` 审批、checkpointer 恢复）见 [`langgraph_plan.md`](./langgraph_plan.md)；本节 §3.2 / §3.3 的权限确认与会话恢复由该方案承接实现。
+
 ### 3.1 上下文压缩
 
 - 工具结果超过阈值（建议 8,000 字）先截断并保留 `meta`；
