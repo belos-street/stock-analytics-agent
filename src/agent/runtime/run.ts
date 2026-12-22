@@ -11,20 +11,17 @@
 import { createInterface, type Interface } from 'readline'
 import { mkdirSync, writeFileSync } from 'fs'
 import { dirname } from 'path'
-import {
-  createInvestAgent,
-  renderRulesBrief,
-  renderRuntimeContext,
-  resetToolRuntime
-} from './index'
-import { checkCompliance } from '../domain/compliance'
-import { loadPositionBrief } from '../data/position'
+import { createInvestAgent } from './agent'
+import { renderRulesBrief, renderRuntimeContext } from './prompt'
+import { resetToolRuntime } from '../tools'
+import { checkCompliance } from '../../domain/compliance'
+import { loadPositionBrief } from '../../data/position'
 import { describeToolCall, renderTrace, type ToolCallRecord } from './trace'
 import {
   renderMarkdown,
   createSpinner,
   createBlockStreamer
-} from '../cli/render'
+} from '../../cli/render'
 
 /** 消息片段：宽松形状，兼容 LangChain BaseMessage（content 类型复杂，用 unknown 收窄） */
 interface MessageLike {

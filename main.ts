@@ -26,7 +26,7 @@ async function main() {
   // AI agent 模式
   if (options.agent || options.ask) {
     try {
-      const { askOnce, chatLoop } = await import('./src/agent/run')
+      const { askOnce, chatLoop } = await import('./src/agent/runtime/run')
       if (options.ask) {
         console.log(await askOnce(options.ask, options.out))
       } else {

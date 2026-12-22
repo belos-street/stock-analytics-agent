@@ -12,7 +12,7 @@
 
 import { readdirSync, readFileSync, existsSync } from 'fs'
 import { join, resolve, sep } from 'path'
-import { SKILLS_DIR } from '../core/paths'
+import { SKILLS_DIR } from '../../core/paths'
 
 /** 单个 skill 的元信息 */
 export interface SkillInfo {

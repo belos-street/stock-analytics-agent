@@ -1,5 +1,5 @@
 import { describe, test, expect, beforeEach, afterEach } from 'bun:test'
-import { loadModelConfig } from '../src/agent/config'
+import { loadModelConfig } from '../../src/agent/runtime/config'
 
 /**
  * 模型配置加载单元测试（纯离线，操作 process.env）

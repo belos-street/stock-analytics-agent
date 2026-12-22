@@ -9,8 +9,8 @@ import {
   SKILLS_DIR,
   WATCHLIST_DIR
 } from '../../src/core/paths'
-import { renderRulesBrief } from '../../src/agent/index'
-import { listSkills } from '../../src/agent/skills'
+import { renderRulesBrief } from '../../src/agent/runtime/prompt'
+import { listSkills } from '../../src/agent/runtime/skills'
 import { loadPositionBrief } from '../../src/data/position'
 
 /**
