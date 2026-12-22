@@ -10,7 +10,7 @@ import { ChatOpenAI } from '@langchain/openai'
 import { loadModelConfig } from './config'
 import { agentTools } from './tools'
 import { renderSkillCatalog } from './skills'
-import { renderPositionContext } from './position'
+import { renderPositionContext } from '../data/position'
 import { RULES_FILE } from '../core/paths'
 import { getSDK } from '../data/sdk'
 

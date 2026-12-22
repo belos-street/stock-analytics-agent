@@ -18,7 +18,7 @@ import {
   resetToolRuntime
 } from './index'
 import { checkCompliance } from '../domain/compliance'
-import { loadPositionBrief } from './position'
+import { loadPositionBrief } from '../data/position'
 import { describeToolCall, renderTrace, type ToolCallRecord } from './trace'
 import {
   renderMarkdown,

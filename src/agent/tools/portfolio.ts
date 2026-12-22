@@ -9,7 +9,7 @@ import {
   loadPositionBrief,
   parsePositionHoldings,
   positionMtimeISO
-} from '../position'
+} from '../../data/position'
 import {
   fail,
   isoFromQuoteTime,

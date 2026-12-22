@@ -1,5 +1,5 @@
 import { describe, test, expect } from 'bun:test'
-import { loadPositionBrief, renderPositionContext } from '../src/agent/position'
+import { loadPositionBrief, renderPositionContext } from '../../src/data/position'
 
 /**
  * 持仓上下文加载单元测试（纯离线，读取 position.md）

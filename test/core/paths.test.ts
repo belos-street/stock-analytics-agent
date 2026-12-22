@@ -11,7 +11,7 @@ import {
 } from '../../src/core/paths'
 import { renderRulesBrief } from '../../src/agent/index'
 import { listSkills } from '../../src/agent/skills'
-import { loadPositionBrief } from '../../src/agent/position'
+import { loadPositionBrief } from '../../src/data/position'
 
 /**
  * 单一根锚点测试（D29 / 计划 §4.1）。

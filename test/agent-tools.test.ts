@@ -16,7 +16,7 @@ import {
 } from '../src/agent/tools/watchlist'
 import { buildKlineWindow } from '../src/domain/stats'
 import { fail, isoFromQuoteTime, localISO, ok } from '../src/core/envelope'
-import { parsePositionHoldings } from '../src/agent/position'
+import { parsePositionHoldings } from '../src/data/position'
 import { checkCompliance } from '../src/domain/compliance'
 import { isSearchConfigured, normalizeUsCode, searchWeb } from '../src/data/sdk'
 import type { KlineBar } from '../src/core/types'
