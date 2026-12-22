@@ -27,10 +27,10 @@ export {
   formatAndOutputFunds,
   formatAndOutputDividends,
   outputData
-} from './format'
+} from './cli/format'
 export type {
   FormattedStock,
   FormattedFund,
   FormattedDividend,
   FormattedData
-} from './format'
+} from './cli/format'

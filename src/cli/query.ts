@@ -19,7 +19,7 @@ import {
   formatAndOutputFunds,
   formatAndOutputDividends,
   outputData
-} from '../format'
+} from './format'
 import type { CliOptions } from './program'
 import type { KlinePeriod } from '../core/types'
 
