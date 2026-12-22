@@ -1,0 +1,174 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1320" height="900" viewBox="0 0 1320 900" role="img" aria-label="v4.0 运行时图：外层 StateGraph + 内层 ReactAgent">
+  <style>
+    text { font-family: -apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .lbl { font-size: 11px; fill: #475569; paint-order: stroke; stroke: #ffffff; stroke-width: 4px; stroke-linejoin: round; }
+  </style>
+  <defs>
+    <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M0,0 L8,4 L0,8 Z" fill="#64748b"/>
+    </marker>
+    <marker id="arrow-orange" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M0,0 L8,4 L0,8 Z" fill="#ea580c"/>
+    </marker>
+  </defs>
+
+  <rect x="0" y="0" width="1320" height="900" fill="#ffffff"/>
+
+  <!-- 标题 -->
+  <text x="36" y="42" font-size="22" font-weight="700" fill="#0f172a">v4.0 运行时图：外层 StateGraph + 内层 ReactAgent</text>
+  <text x="36" y="66" font-size="13" fill="#64748b">外层确定性骨架负责阶段流转 / 校验 / 审批 / 恢复；内层沿用 createInvestAgent，不重写工具循环</text>
+
+  <!-- ============ 外层 StateGraph ============ -->
+
+  <!-- START -->
+  <rect x="24" y="152" width="58" height="32" rx="16" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1.2"/>
+  <text x="53" y="172" font-size="11" font-weight="700" fill="#475569" text-anchor="middle">START</text>
+
+  <!-- route -->
+  <rect x="120" y="130" width="166" height="76" rx="12" fill="#eef2ff" stroke="#a5b4fc" stroke-width="1.5"/>
+  <text x="203" y="159" font-size="15" font-weight="700" fill="#3730a3" text-anchor="middle">route</text>
+  <text x="203" y="179" font-size="11" fill="#4338ca" text-anchor="middle">定 taskKind · 预算 · 超时</text>
+
+  <!-- agent -->
+  <rect x="334" y="114" width="214" height="108" rx="14" fill="#fff7ed" stroke="#fb923c" stroke-width="2"/>
+  <text x="441" y="143" font-size="16" font-weight="700" fill="#9a3412" text-anchor="middle">agent</text>
+  <text x="441" y="163" font-size="11.5" fill="#9a3412" text-anchor="middle">createInvestAgent 工具循环</text>
+  <text x="441" y="181" font-size="11" fill="#b45309" text-anchor="middle">evidence 记账 · 流式渲染保持</text>
+  <rect x="502" y="102" width="92" height="22" rx="11" fill="#fb923c"/>
+  <text x="548" y="117" font-size="10.5" fill="#ffffff" font-weight="600" text-anchor="middle">局部 agentic</text>
+
+  <!-- verify -->
+  <polygon points="668,112 762,168 668,224 574,168" fill="#ecfeff" stroke="#67e8f9" stroke-width="1.6"/>
+  <text x="668" y="157" font-size="14" font-weight="700" fill="#155e75" text-anchor="middle">verify</text>
+  <text x="668" y="175" font-size="11" fill="#155e75" text-anchor="middle">合规 · 结构</text>
+  <text x="668" y="191" font-size="11" fill="#155e75" text-anchor="middle">证据 · 时点</text>
+
+  <!-- finalize -->
+  <rect x="1000" y="118" width="196" height="100" rx="14" fill="#eef2ff" stroke="#a5b4fc" stroke-width="1.5"/>
+  <text x="1098" y="148" font-size="15" font-weight="700" fill="#3730a3" text-anchor="middle">finalize</text>
+  <text x="1098" y="168" font-size="11" fill="#4338ca" text-anchor="middle">回答 · trace · 状态摘要</text>
+  <text x="1098" y="186" font-size="11" fill="#4338ca" text-anchor="middle">标已修订 / 已降级</text>
+
+  <!-- END -->
+  <rect x="1236" y="152" width="56" height="32" rx="16" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1.2"/>
+  <text x="1264" y="172" font-size="11" font-weight="700" fill="#475569" text-anchor="middle">END</text>
+
+  <!-- revise -->
+  <rect x="356" y="300" width="170" height="76" rx="12" fill="#fefce8" stroke="#fde047" stroke-width="1.5"/>
+  <text x="441" y="328" font-size="14" font-weight="700" fill="#713f12" text-anchor="middle">revise</text>
+  <text x="441" y="346" font-size="11" fill="#854d0e" text-anchor="middle">注入 issues[]</text>
+  <text x="441" y="362" font-size="11" fill="#854d0e" text-anchor="middle">revisionCount + 1</text>
+
+  <!-- approval -->
+  <rect x="566" y="290" width="204" height="84" rx="12" fill="#fdf2f8" stroke="#f9a8d4" stroke-width="1.5"/>
+  <text x="668" y="316" font-size="14" font-weight="700" fill="#9d174d" text-anchor="middle">approval</text>
+  <text x="668" y="336" font-size="11" fill="#9d174d" text-anchor="middle">interrupt() · confirmWrite()</text>
+  <text x="668" y="354" font-size="11" fill="#9d174d" text-anchor="middle">载荷含 overwrite</text>
+
+  <!-- commit -->
+  <rect x="850" y="290" width="180" height="84" rx="12" fill="#ecfdf5" stroke="#6ee7b7" stroke-width="1.5"/>
+  <text x="940" y="316" font-size="14" font-weight="700" fill="#065f46" text-anchor="middle">commit</text>
+  <text x="940" y="336" font-size="11" fill="#065f46" text-anchor="middle">commitWrite()</text>
+  <text x="940" y="354" font-size="11" fill="#065f46" text-anchor="middle">原子写 + 报告检查</text>
+
+  <!-- 边：主链路 -->
+  <path d="M 82 168 H 120" fill="none" stroke="#64748b" stroke-width="1.8" marker-end="url(#arrow)"/>
+  <path d="M 286 168 H 334" fill="none" stroke="#64748b" stroke-width="1.8" marker-end="url(#arrow)"/>
+  <path d="M 548 168 H 574" fill="none" stroke="#64748b" stroke-width="1.8" marker-end="url(#arrow)"/>
+  <path d="M 762 168 H 1000" fill="none" stroke="#64748b" stroke-width="1.8" marker-end="url(#arrow)"/>
+  <text x="880" y="156" class="lbl" text-anchor="middle">通过且无待写</text>
+  <text x="880" y="188" class="lbl" text-anchor="middle">不通过且超限（degraded）</text>
+
+  <!-- 边：agent 超限直达 finalize（虚线） -->
+  <path d="M 441 114 V 90 H 1140 V 118" fill="none" stroke="#64748b" stroke-width="1.6" stroke-dasharray="6 5" marker-end="url(#arrow)"/>
+  <text x="790" y="82" class="lbl" text-anchor="middle">超 maxSteps / 超时 → degraded</text>
+
+  <!-- 边：verify → revise -->
+  <path d="M 621 196 V 262 H 480 V 300" fill="none" stroke="#64748b" stroke-width="1.8" marker-end="url(#arrow)"/>
+  <text x="612" y="252" class="lbl" text-anchor="end">不通过 且 revisionCount &lt; maxReplan</text>
+
+  <!-- 边：revise → agent -->
+  <path d="M 356 338 H 308 V 196 H 334" fill="none" stroke="#64748b" stroke-width="1.8" marker-end="url(#arrow)"/>
+
+  <!-- 边：verify → approval -->
+  <path d="M 668 224 V 290" fill="none" stroke="#64748b" stroke-width="1.8" marker-end="url(#arrow)"/>
+  <text x="678" y="255" class="lbl" text-anchor="start">通过且 pendingWrites 非空</text>
+
+  <!-- 边：approval → commit -->
+  <path d="M 770 332 H 850" fill="none" stroke="#64748b" stroke-width="1.8" marker-end="url(#arrow)"/>
+  <text x="810" y="322" class="lbl" text-anchor="middle">approved</text>
+
+  <!-- 边：commit → finalize -->
+  <path d="M 1030 332 H 1055 V 218" fill="none" stroke="#64748b" stroke-width="1.8" marker-end="url(#arrow)"/>
+
+  <!-- 边：approval rejected → finalize -->
+  <path d="M 668 374 V 432 H 1140 V 218" fill="none" stroke="#64748b" stroke-width="1.6" stroke-dasharray="6 5" marker-end="url(#arrow)"/>
+  <text x="900" y="449" class="lbl" text-anchor="middle">rejected：不落盘，输出草稿</text>
+
+  <!-- 边：finalize → END -->
+  <path d="M 1196 168 H 1236" fill="none" stroke="#64748b" stroke-width="1.8" marker-end="url(#arrow)"/>
+
+  <!-- 边：agent 展开到内部 -->
+  <path d="M 344 222 V 466" fill="none" stroke="#94a3b8" stroke-width="1.4" stroke-dasharray="4 4" marker-end="url(#arrow)"/>
+  <text x="352" y="268" font-size="11" fill="#64748b">展开</text>
+
+  <!-- ============ agent 节点内部 ============ -->
+  <rect x="30" y="466" width="1260" height="386" rx="16" fill="#fffaf5" stroke="#fdba74" stroke-width="1.5"/>
+  <text x="54" y="496" font-size="14.5" font-weight="700" fill="#9a3412">agent 节点内部（展开）· 沿用 createInvestAgent：model ⇄ tools（ReactAgent，不重写工具循环）</text>
+  <text x="1266" y="496" font-size="11.5" fill="#b45309" text-anchor="end">图模式：write_doc 只登记提案，不落盘</text>
+
+  <!-- model -->
+  <rect x="70" y="560" width="200" height="92" rx="12" fill="#ffffff" stroke="#fb923c" stroke-width="1.5"/>
+  <text x="170" y="588" font-size="13.5" font-weight="700" fill="#7c2d12" text-anchor="middle">LLM · ChatOpenAI</text>
+  <text x="170" y="608" font-size="11.5" fill="#9a3412" text-anchor="middle">选工具 / 产出回答</text>
+  <text x="170" y="628" font-size="11" fill="#b45309" text-anchor="middle">recursionLimit = 26</text>
+
+  <!-- gateway 容器 -->
+  <rect x="330" y="530" width="330" height="200" rx="14" fill="#fff7ed" stroke="#fdba74" stroke-width="1.5" stroke-dasharray="5 4"/>
+  <text x="346" y="554" font-size="12" font-weight="700" fill="#9a3412">gateway · governTool（预算 12 · memo）</text>
+
+  <!-- tools -->
+  <rect x="350" y="576" width="290" height="134" rx="10" fill="#ffffff" stroke="#fdba74" stroke-width="1.2"/>
+  <text x="495" y="602" font-size="12.5" font-weight="700" fill="#7c2d12" text-anchor="middle">tools（12 个）</text>
+  <text x="495" y="624" font-size="11" fill="#9a3412" text-anchor="middle">quotes · market · analytics</text>
+  <text x="495" y="641" font-size="11" fill="#9a3412" text-anchor="middle">portfolio · skill · web</text>
+  <text x="495" y="658" font-size="11" fill="#9a3412" text-anchor="middle">docs：read_doc / write_doc</text>
+
+  <!-- model ⇄ gateway/tools -->
+  <path d="M 270 594 H 350" fill="none" stroke="#c2410c" stroke-width="1.5" marker-end="url(#arrow-orange)"/>
+  <text x="310" y="585" class="lbl" text-anchor="middle">tool_calls</text>
+  <path d="M 350 646 H 270" fill="none" stroke="#c2410c" stroke-width="1.5" marker-end="url(#arrow-orange)"/>
+  <text x="310" y="662" class="lbl" text-anchor="middle">工具结果</text>
+
+  <!-- State -->
+  <rect x="770" y="530" width="490" height="230" rx="14" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+  <text x="790" y="560" font-size="12.5" font-weight="700" fill="#334155">Graph State（仅 JSON 可序列化，不放 SDK 实例 / 函数）</text>
+  <g class="mono" font-size="11.5" fill="#334155">
+    <text x="790" y="592">threadId · taskKind · question</text>
+    <text x="790" y="616">historySummary</text>
+    <text x="790" y="640">evidence[] (append)</text>
+    <text x="790" y="664">draftAnswer</text>
+    <text x="790" y="688">complianceIssues[]</text>
+    <text x="790" y="712">structureIssues[]</text>
+    <text x="1028" y="592">pendingWrites[] (append)</text>
+    <text x="1028" y="616">revisionCount · maxReplan</text>
+    <text x="1028" y="640">stepsUsed / maxSteps · elapsedMs</text>
+    <text x="1028" y="664">approval { required, overwrite }</text>
+    <text x="1028" y="688">degraded / uncertainty</text>
+    <text x="1028" y="712">trace[] (append) · cost</text>
+  </g>
+
+  <!-- gateway → State -->
+  <path d="M 660 600 H 770" fill="none" stroke="#64748b" stroke-width="1.6" marker-end="url(#arrow)"/>
+  <text x="715" y="590" class="lbl" text-anchor="middle">evidence</text>
+
+  <!-- write_doc defer 说明 -->
+  <rect x="330" y="790" width="930" height="46" rx="10" fill="#fff7ed" stroke="#ea580c" stroke-width="1.4"/>
+  <text x="795" y="818" font-size="12" fill="#7c2d12" text-anchor="middle">write_doc（defer）：planWrite → pendingWrites[]（不落盘）　→　approval → commit.commitWrite()（唯一落盘 + 报告结构检查）</text>
+  <path d="M 495 710 V 790" fill="none" stroke="#ea580c" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#arrow-orange)"/>
+  <text x="505" y="746" font-size="10.5" fill="#9a3412">write_doc</text>
+
+  <!-- 图例 -->
+  <text x="36" y="880" font-size="11.5" fill="#64748b">实线 = 正常流转　虚线 = 降级 / 超时 / 延迟写　橙色 = agentic（模型自主选工具）</text>
+</svg>
