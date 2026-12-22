@@ -10,9 +10,18 @@ import { loadModelConfig } from './config'
 import { agentTools } from '../tools'
 import { buildSystemPrompt } from './prompt'
 
+export interface InvestAgentOptions {
+  /** false 时过滤 write_doc 并省略系统提示中的写文件段落（--no-write） */
+  writeEnabled?: boolean
+}
+
 /** 创建投资分析 agent；runtimeContext 每轮追加在系统提示尾部 */
-export function createInvestAgent(runtimeContext = '') {
+export function createInvestAgent(
+  runtimeContext = '',
+  options: InvestAgentOptions = {}
+) {
   const config = loadModelConfig()
+  const writeEnabled = options.writeEnabled !== false
 
   const model = new ChatOpenAI({
     model: config.model,
@@ -21,10 +30,13 @@ export function createInvestAgent(runtimeContext = '') {
     configuration: config.baseURL ? { baseURL: config.baseURL } : undefined
   })
 
-  const base = buildSystemPrompt()
+  const tools = writeEnabled
+    ? agentTools
+    : agentTools.filter((t) => t.name !== 'write_doc')
+  const base = buildSystemPrompt({ writeEnabled })
   return createAgent({
     model,
-    tools: agentTools,
+    tools,
     systemPrompt: runtimeContext ? `${base}\n\n${runtimeContext}` : base
   }).withConfig({ recursionLimit: 12 })
 }

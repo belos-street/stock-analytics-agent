@@ -14,11 +14,11 @@ import { loadSkillTool } from './tools/skill'
 import { computeSeriesStatsTool } from './tools/analytics'
 import { getMarketOverview } from './tools/market'
 import { getPortfolioSnapshot } from './tools/portfolio'
-import { readWatchlistTool } from './tools/docs'
+import { readDocTool, writeDocTool } from './tools/docs'
 import { webSearchTool } from './tools/web'
 
 export { governTool, resetToolRuntime } from './tools/runtime'
-
+export { configureWritePolicy, resetWritePolicy } from './tools/docs'
 export {
   getStockQuote,
   getFundQuote,
@@ -29,11 +29,12 @@ export {
   computeSeriesStatsTool,
   getMarketOverview,
   getPortfolioSnapshot,
-  readWatchlistTool,
+  readDocTool,
+  writeDocTool,
   webSearchTool
 }
 
-/** agent 工具集：模型可调用的全部工具 */
+/** agent 工具集：模型可调用的全部工具（冻结 12 个，D27） */
 export const agentTools = [
   getStockQuote,
   getFundQuote,
@@ -44,6 +45,7 @@ export const agentTools = [
   computeSeriesStatsTool,
   getMarketOverview,
   getPortfolioSnapshot,
-  readWatchlistTool,
+  readDocTool,
+  writeDocTool,
   webSearchTool
 ]

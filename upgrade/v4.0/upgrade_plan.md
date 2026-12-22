@@ -1,6 +1,6 @@
 # v4.0 升级计划：工具面、运行时与目录结构
 
-> 状态：P0–P1 已完成（D24–D37 已落 `.agents/memory/decisions.md`；`test:offline` / `test:net` 已拆分；`src/core/paths.ts` 单一根锚点 + 锚点测试已就位）；P2 待开始
+> 状态：P0–P3 已完成（D24–D37 已落 `.agents/memory/decisions.md`；测试门禁已拆分；`src/core/paths.ts` 单一根锚点；目录迁移到 `core / domain / data / cli / agent.runtime / agent.tools`；`read_doc` / `write_doc` 与 `--allow-write` / `--no-write` 已上线，工具 12 个）；P4 待开始
 > 基线：v3.1.1（11 个工具；离线用例 52 通过 / 0 失败，golden 2 通过，网络用例 7 条单列）
 > 范围：模式 2 自托管 CLI Agent（`main.ts` + `src/agent/`）；模式 1（`AGENTS.md` + skills 的 hosted agent）不变
 > 修订：本稿替代初版，并合并原 v4.1 LangGraph 方案（不拆版本）。初版问题逐条处理见 [附录 A](#附录-a--初版评审处理对照)；二轮评审处理见 [附录 B](#附录-b--二轮评审处理对照)。

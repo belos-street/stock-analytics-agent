@@ -18,14 +18,25 @@ export function renderRulesBrief(): string {
   return readFileSync(RULES_FILE, 'utf-8').trim()
 }
 
+/** 系统提示配置 */
+export interface SystemPromptOptions {
+  /** false 时省略写文件段落（--no-write） */
+  writeEnabled?: boolean
+}
+
 /** 系统提示：投资分析助手定位 + 口径纪律 + 用户持仓 + 口径红线 + skill 目录 */
-export function buildSystemPrompt(): string {
+export function buildSystemPrompt(options: SystemPromptOptions = {}): string {
+  const writeEnabled = options.writeEnabled !== false
+  const writeGuidance = writeEnabled
+    ? `\n- 只有用户明确要求保存报告或记录时才调用 write_doc；写入范围仅限 watchlist/ 或 reports/ 下的 .md / .html，不得编造内容，不得在未获用户要求时覆盖已有文件（覆盖会在确认中显式标明）。
+- write_doc 写入 reports/*.md 后会自动运行结构检查（结果在 meta.checks），失败时按问题修正；报告写后仍须按 report-review 纪律完成审查（.agents/business/report-review/SKILL.md）。`
+    : ''
   return `你是个人长期投资分析助手，帮助用户做行情查询、持仓分析、估值判断与资产配置建议。
 
 工作原则：
 - 数据一律通过工具实时查询，不要凭记忆编造价格、估值、股息率等数字。
 - 做具体分析前，先用 load_skill 加载对应的方法论 skill，遵循其分析框架与口径要求。
-- 需要参考历史调查报告时，用 read_watchlist 列出 / 读取 watchlist/ 下的文件；不要假设目录内容，也不要编造历史结论。
+- 需要参考历史调查报告或既有报告时，用 read_doc 列出 / 读取 watchlist/ 或 reports/ 下的文件；不要假设目录内容，也不要编造历史结论。${writeGuidance}
 - 量化指标（估值分位、回撤、股息率）必须说明计算口径与时间窗口。
 - 股息率工具返回的 yield_basis 标注了口径（单期分红口径，非年度化），呈现时必须一并说明，避免用户误当年度化口径。
 - 判断"年内最高价/年内回撤"等长窗口口径时，K线必须用 monthly 周期，不可用局部窗口冒充全年。

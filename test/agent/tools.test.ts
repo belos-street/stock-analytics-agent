@@ -5,15 +5,11 @@ import {
   getStockQuote,
   governTool,
   loadSkillTool,
-  readWatchlistTool,
+  readDocTool,
   resetToolRuntime,
   webSearchTool
 } from '../../src/agent/tools'
-import {
-  isSafeDocName,
-  listWatchlistDocs,
-  readWatchlistDoc
-} from '../../src/agent/tools/docs'
+import { isSafeDocName, listDocs, readDoc } from '../../src/agent/tools/docs'
 import { buildKlineWindow } from '../../src/domain/stats'
 import { fail, isoFromQuoteTime, localISO, ok } from '../../src/core/envelope'
 import { parsePositionHoldings } from '../../src/data/position'
@@ -214,35 +210,43 @@ describe('agent 工具调用治理', () => {
     expect(checkCompliance('无风险利率').hit).toBe(false)
   })
 
-  test('14. watchlist 只读：白名单、列目录、路径穿越拒绝', async () => {
+  test('14. read_doc 只读：白名单、列目录（mtime 倒序）、路径穿越拒绝', async () => {
     expect(isSafeDocName('风险观察.md')).toBe(true)
     expect(isSafeDocName('观察.html')).toBe(true)
     expect(isSafeDocName('观察.txt')).toBe(false)
     expect(isSafeDocName('../position.md')).toBe(false)
     expect(isSafeDocName('sub/report.md')).toBe(false)
 
-    const docs = listWatchlistDocs()
+    const docs = listDocs('watchlist')
     for (const d of docs) {
       expect(d.name).toMatch(/\.(md|html)$/i)
       expect(d.bytes).toBeGreaterThan(0)
     }
+    for (let i = 1; i < docs.length; i++) {
+      expect(Date.parse(docs[i - 1].modifiedAt)).toBeGreaterThanOrEqual(
+        Date.parse(docs[i].modifiedAt)
+      )
+    }
     if (docs.length > 0) {
-      const doc = readWatchlistDoc(docs[0].name)
-      expect(doc?.content.length).toBeGreaterThan(0)
-      expect(typeof doc?.truncated).toBe('boolean')
+      const doc = readDoc('watchlist', docs[0].name)
+      expect(doc.ok).toBe(true)
+      if (doc.ok) {
+        expect(doc.doc.content.length).toBeGreaterThan(0)
+        expect(typeof doc.doc.truncated).toBe('boolean')
+      }
     }
 
     const crossed = JSON.parse(
-      await readWatchlistTool.invoke({ name: '../position.md' })
+      await readDocTool.invoke({ name: '../position.md' })
     )
     expect(crossed.error.code).toBe('PATH_NOT_ALLOWED')
 
     const missing = JSON.parse(
-      await readWatchlistTool.invoke({ name: 'not-exist.md' })
+      await readDocTool.invoke({ name: 'not-exist.md' })
     )
     expect(missing.error.code).toBe('DOC_NOT_FOUND')
 
-    const listed = JSON.parse(await readWatchlistTool.invoke({}))
+    const listed = JSON.parse(await readDocTool.invoke({}))
     expect(listed.ok).toBe(docs.length > 0)
   })
 

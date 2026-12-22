@@ -27,10 +27,14 @@ async function main() {
   if (options.agent || options.ask) {
     try {
       const { askOnce, chatLoop } = await import('./src/agent/runtime/run')
+      const runOptions = {
+        allowWrite: options.allowWrite,
+        noWrite: options.write === false
+      }
       if (options.ask) {
-        console.log(await askOnce(options.ask, options.out))
+        console.log(await askOnce(options.ask, options.out, runOptions))
       } else {
-        await chatLoop()
+        await chatLoop(runOptions)
       }
     } catch (error) {
       console.error(

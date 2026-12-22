@@ -14,6 +14,12 @@ import { dirname } from 'path'
 import { createInvestAgent } from './agent'
 import { renderRulesBrief, renderRuntimeContext } from './prompt'
 import { resetToolRuntime } from '../tools'
+import {
+  configureWritePolicy,
+  resetWritePolicy,
+  runReportCheck,
+  type PendingWrite
+} from '../tools/docs'
 import { checkCompliance } from '../../domain/compliance'
 import { loadPositionBrief } from '../../data/position'
 import { describeToolCall, renderTrace, type ToolCallRecord } from './trace'
@@ -38,6 +44,40 @@ interface AgentResultLike {
 
 /** agent 类型：从 createInvestAgent 推导，避免 any 且与真实签名匹配 */
 type AgentLike = ReturnType<typeof createInvestAgent>
+
+/** 运行选项（来自 CLI --allow-write / --no-write） */
+export interface AgentRunOptions {
+  allowWrite?: boolean
+  noWrite?: boolean
+}
+
+/** 写确认提示语（与 docs.ts 同一信息口径） */
+function confirmLabel(pending: PendingWrite): string {
+  const action = pending.overwrite ? '覆盖已有文件' : '新建文件'
+  return `确认写入 ${pending.path}（${pending.bytes} 字节，${action}）？[y/N] `
+}
+
+function isYes(answer: string): boolean {
+  return /^y(es)?$/i.test(answer.trim())
+}
+
+/** --ask 场景的 TTY 确认：短生命周期 readline，提示走 stderr */
+function createAskConfirm():
+  | ((pending: PendingWrite) => Promise<boolean>)
+  | undefined {
+  if (process.stdin.isTTY !== true) return undefined
+  return (pending) =>
+    new Promise<boolean>((resolve) => {
+      const rl = createInterface({
+        input: process.stdin,
+        output: process.stderr
+      })
+      rl.question(confirmLabel(pending), (answer) => {
+        rl.close()
+        resolve(isYes(answer))
+      })
+    })
+}
 
 /** 是否为 assistant / AI 回答消息（兼容 role 与 type 两种标识） */
 function isAssistantMessage(msg: MessageLike): boolean {
@@ -80,7 +120,11 @@ function extractText(result: AgentResultLike): string {
  */
 async function runWithProgress(
   agent: AgentLike,
-  messages: Array<{ role: 'user' | 'assistant'; content: string }>
+  messages: Array<{ role: 'user' | 'assistant'; content: string }>,
+  options: {
+    allowWrite?: boolean
+    confirmPrompt?: (pending: PendingWrite) => Promise<boolean>
+  } = {}
 ): Promise<{ answer: string; calls: ToolCallRecord[] }> {
   // 每轮重置工具预算与同参 memo：生命周期 = 单次 askOnce / 单轮 REPL
   resetToolRuntime()
@@ -95,6 +139,17 @@ async function runWithProgress(
   const streamer = createBlockStreamer()
   const spinner = createSpinner('思考中…')
   let streaming = false
+
+  // 本轮写策略：--allow-write 直接放行；否则走注入的交互确认；都没有则拒绝
+  resetWritePolicy()
+  configureWritePolicy({
+    allowWrite: options.allowWrite === true,
+    confirm: async (pending) => {
+      if (!options.confirmPrompt) return false
+      if (isTTY && spinner.isSpinning) spinner.stop()
+      return await options.confirmPrompt(pending)
+    }
+  })
 
   try {
     const stream = await agent.streamEvents({ messages }, { version: 'v2' })
@@ -141,6 +196,7 @@ async function runWithProgress(
   } finally {
     // 无论正常/异常都停掉 spinner，避免错误提示上残留动画
     if (spinner.isSpinning) spinner.stop()
+    resetWritePolicy()
   }
 
   // TTY：冲刷剩余块（最后未闭合部分）
@@ -176,18 +232,9 @@ function saveReport(out: string, content: string): void {
   mkdirSync(dirname(out), { recursive: true })
   writeFileSync(out, content.endsWith('\n') ? content : `${content}\n`, 'utf-8')
   console.error(`报告已写入：${out}`)
-  const proc = Bun.spawnSync(
-    [
-      'bun',
-      'run',
-      '.agents/business/report-review/scripts/check-report.ts',
-      out
-    ],
-    { stdout: 'pipe', stderr: 'pipe' }
-  )
-  const text = `${proc.stdout.toString()}${proc.stderr.toString()}`.trim()
-  if (text) console.error(text)
-  if (proc.exitCode !== 0) {
+  const check = runReportCheck(out)
+  if (check.lines.length > 0) console.error(check.lines.join('\n'))
+  if (!check.ok) {
     console.error('check-report 未通过，请按上方问题修正报告')
   }
   console.error(
@@ -196,12 +243,23 @@ function saveReport(out: string, content: string): void {
 }
 
 /** 运行一次单次问答；out 非空时把最终回答写入 markdown 并做结构检查 */
-export async function askOnce(question: string, out?: string): Promise<string> {
-  const agent = createInvestAgent(await renderRuntimeContext())
+export async function askOnce(
+  question: string,
+  out?: string,
+  options: AgentRunOptions = {}
+): Promise<string> {
+  const writeEnabled = options.noWrite !== true
+  const agent = createInvestAgent(await renderRuntimeContext(), {
+    writeEnabled
+  })
   const messages: Array<{ role: 'user' | 'assistant'; content: string }> = [
     { role: 'user', content: question }
   ]
-  const { answer: raw, calls } = await runWithProgress(agent, messages)
+  const confirmPrompt = writeEnabled ? createAskConfirm() : undefined
+  const { answer: raw, calls } = await runWithProgress(agent, messages, {
+    allowWrite: options.allowWrite,
+    confirmPrompt
+  })
   let answer = raw
   let revised = false
 
@@ -233,10 +291,11 @@ export async function askOnce(question: string, out?: string): Promise<string> {
 }
 
 /** 交互式多轮对话（REPL） */
-export async function chatLoop(): Promise<void> {
+export async function chatLoop(options: AgentRunOptions = {}): Promise<void> {
   console.error(
     '投资分析 Agent 已启动（/reload 重载持仓与口径，exit / quit 退出）\n'
   )
+  const writeEnabled = options.noWrite !== true
 
   // 多轮对话历史
   const history: Array<{ role: 'user' | 'assistant'; content: string }> = []
@@ -247,6 +306,13 @@ export async function chatLoop(): Promise<void> {
     output: process.stderr,
     historySize: 100
   })
+
+  // TTY 写确认复用同一 readline，避免另开接口抢 stdin（§2.4）
+  const confirmPrompt =
+    writeEnabled && process.stdin.isTTY === true
+      ? (pending: PendingWrite) =>
+          prompt(rl, confirmLabel(pending)).then(isYes)
+      : undefined
 
   try {
     while (true) {
@@ -269,10 +335,15 @@ export async function chatLoop(): Promise<void> {
       history.push({ role: 'user', content: trimmed })
       try {
         // 每轮重建 agent：运行时上下文（日期/交易日）随轮次更新
-        const agent = createInvestAgent(await renderRuntimeContext())
+        const agent = createInvestAgent(await renderRuntimeContext(), {
+          writeEnabled
+        })
         // 对话循环需逐轮顺序处理（上一轮回答进入下一轮上下文），await-in-loop 是设计必然
         // eslint-disable-next-line no-await-in-loop
-        const { answer, calls } = await runWithProgress(agent, history)
+        const { answer, calls } = await runWithProgress(agent, history, {
+          allowWrite: options.allowWrite,
+          confirmPrompt
+        })
         history.push({ role: 'assistant', content: answer })
         // TTY：块流式已输出，仅补溯源；非 TTY 不适用（REPL 必为 TTY），此处兜底渲染
         if (process.stdout.isTTY !== true) {

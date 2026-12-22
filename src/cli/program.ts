@@ -20,6 +20,9 @@ export interface CliOptions {
   agent: boolean
   ask: string
   out: string
+  allowWrite: boolean
+  /** commander 的 `--no-write` 产出 write=false（省略时为 true） */
+  write: boolean
 }
 
 /** 构建并解析 CLI program，返回类型化选项 */
@@ -47,6 +50,8 @@ export function buildProgram(): CliOptions {
     .option('--agent', '进入 AI 投资分析对话（需配置 .env 的 LLM 密钥）')
     .option('--ask <question>', '向 AI 投资分析助手提单个问题')
     .option('--out <path>', '将 --ask 的最终回答写入 markdown 文件', '')
+    .option('--allow-write', '非 TTY 下放行模型自发的 write_doc 写入', false)
+    .option('--no-write', '本轮禁用 write_doc（不向模型提供写工具）')
     .parse(process.argv)
 
   return program.opts<CliOptions>()
