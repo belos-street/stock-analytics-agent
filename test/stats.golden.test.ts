@@ -2,7 +2,7 @@ import { describe, test, expect } from 'bun:test'
 import { readFileSync } from 'fs'
 import { join } from 'path'
 import { computeSeriesStats } from '../src/data/stats'
-import type { KlineBar } from '../src/types'
+import type { KlineBar } from '../src/core/types'
 
 const fx = JSON.parse(
   readFileSync(join(import.meta.dir, 'fixtures/golden_20261030.json'), 'utf8')

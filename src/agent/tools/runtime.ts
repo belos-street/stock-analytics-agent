@@ -12,8 +12,8 @@ import {
   localISO,
   type EnvelopeMeta,
   type MissingField
-} from '../envelope'
-import type { RawFundQuote, StockQuote } from '../../types'
+} from '../../core/envelope'
+import type { RawFundQuote, StockQuote } from '../../core/types'
 
 /** 保留两位小数 */
 export const r2 = (v: number): number => Math.round(v * 100) / 100

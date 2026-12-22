@@ -5,7 +5,7 @@
 import { tool } from 'langchain'
 import { z } from 'zod'
 import { isSearchConfigured, searchWeb } from '../../data/sdk'
-import { fail, ok } from '../envelope'
+import { fail, ok } from '../../core/envelope'
 import { fetchMeta, governTool } from './runtime'
 
 export const webSearchTool = tool(

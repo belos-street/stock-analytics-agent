@@ -8,7 +8,7 @@
 
 import { readFileSync, existsSync, statSync } from 'fs'
 import { POSITION_FILE } from '../core/paths'
-import { localISO } from './envelope'
+import { localISO } from '../core/envelope'
 
 /**
  * 加载持仓配置文本（用于注入系统提示）。

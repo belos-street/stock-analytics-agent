@@ -15,11 +15,11 @@ import {
   readWatchlistDoc
 } from '../src/agent/tools/watchlist'
 import { buildKlineWindow } from '../src/data/stats'
-import { fail, isoFromQuoteTime, localISO, ok } from '../src/agent/envelope'
+import { fail, isoFromQuoteTime, localISO, ok } from '../src/core/envelope'
 import { parsePositionHoldings } from '../src/agent/position'
 import { checkCompliance } from '../src/agent/compliance'
 import { isSearchConfigured, normalizeUsCode, searchWeb } from '../src/data/sdk'
-import type { KlineBar } from '../src/types'
+import type { KlineBar } from '../src/core/types'
 
 /** 300 根等值 bar，仅用于验证窗口截断 */
 const B300: KlineBar[] = Array.from({ length: 300 }, (_, i) => ({

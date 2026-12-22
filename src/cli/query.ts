@@ -21,7 +21,7 @@ import {
   outputData
 } from '../format'
 import type { CliOptions } from './program'
-import type { KlinePeriod } from '../types'
+import type { KlinePeriod } from '../core/types'
 
 /** 预先挂载 catch，避免并行请求在后序请求被 await 前产生未处理的 rejection */
 function track<T>(p: Promise<T> | null): Promise<T> | null {

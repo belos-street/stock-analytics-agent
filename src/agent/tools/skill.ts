@@ -5,7 +5,7 @@
 import { tool } from 'langchain'
 import { z } from 'zod'
 import { isSafeSkillName, loadSkill, listSkills } from '../skills'
-import { fail, ok } from '../envelope'
+import { fail, ok } from '../../core/envelope'
 import { fetchMeta, governTool } from './runtime'
 
 export const loadSkillTool = tool(

@@ -16,7 +16,7 @@ import {
   localISO,
   ok,
   type MissingField
-} from '../envelope'
+} from '../../core/envelope'
 import { governTool, r2 } from './runtime'
 
 export const getPortfolioSnapshot = tool(

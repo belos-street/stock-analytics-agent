@@ -6,7 +6,7 @@ import type {
   RawFundQuote,
   SearchResultItem,
   StockQuote
-} from '../types'
+} from '../core/types'
 
 // 单例模式
 let sdk: StockSDK | null = null

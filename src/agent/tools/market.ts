@@ -5,7 +5,7 @@
 import { tool } from 'langchain'
 import { z } from 'zod'
 import { getQuotes, symbolKey } from '../../data/sdk'
-import { fail, ok, type MissingField } from '../envelope'
+import { fail, ok, type MissingField } from '../../core/envelope'
 import { governTool, quoteMeta, quoteRow, r2 } from './runtime'
 
 const INDEX_LIST = ['sh000001', 'sz399001', 'sz399006', 'sh000300', 'sh000905']

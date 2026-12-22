@@ -7,7 +7,7 @@
 
 import { StockSDK } from 'stock-sdk'
 import { execSync } from 'child_process'
-import type { StockQuote } from '../src/types'
+import type { StockQuote } from '../src/core/types'
 
 const sdk = new StockSDK()
 

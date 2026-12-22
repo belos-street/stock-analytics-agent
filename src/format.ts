@@ -10,14 +10,14 @@ import type {
   FormattedStock,
   RawFundQuote,
   StockQuote
-} from './types'
+} from './core/types'
 
 export type {
   FormattedData,
   FormattedDividend,
   FormattedFund,
   FormattedStock
-} from './types'
+} from './core/types'
 
 /** 统一时间戳格式化：有 timestamp 用之，否则用当前时间 */
 function formatUpdateTime(timestamp?: number): string {

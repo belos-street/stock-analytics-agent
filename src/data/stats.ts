@@ -1,5 +1,5 @@
 /** 价格序列统计（纯函数，不触网）；口径见 compute_series_stats 的 description。 */
-import type { KlineBar, KlinePeriod } from '../types'
+import type { KlineBar, KlinePeriod } from '../core/types'
 const ANNUAL = { daily: 250, weekly: 52, monthly: 12 }
 const r2 = (v: number): number => Math.round(v * 100) / 100
 type Bar = { code: string; bars: KlineBar[] }

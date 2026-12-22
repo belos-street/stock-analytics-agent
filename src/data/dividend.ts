@@ -4,7 +4,7 @@ import type {
   EastMoneyDividendRecord,
   SdkDividendRecord,
   StockQuote
-} from '../types'
+} from '../core/types'
 
 export type { DividendYieldResult }
 
