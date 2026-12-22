@@ -17,7 +17,7 @@ import {
   renderRuntimeContext,
   resetToolRuntime
 } from './index'
-import { checkCompliance } from './compliance'
+import { checkCompliance } from '../domain/compliance'
 import { loadPositionBrief } from './position'
 import { describeToolCall, renderTrace, type ToolCallRecord } from './trace'
 import {

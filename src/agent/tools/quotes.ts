@@ -12,7 +12,7 @@ import {
   symbolKey
 } from '../../data/sdk'
 import { getDividendYields } from '../../data/dividend'
-import { buildKlineWindow } from '../../data/stats'
+import { buildKlineWindow } from '../../domain/stats'
 import { fail, isoFromQuoteTime, latestISO, localISO, ok } from '../../core/envelope'
 import type { KlineBar, KlinePeriod } from '../../core/types'
 import {

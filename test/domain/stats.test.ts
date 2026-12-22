@@ -1,6 +1,6 @@
 import { describe, test, expect } from 'bun:test'
-import { computeSeriesStats } from '../src/data/stats'
-import type { KlineBar } from '../src/core/types'
+import { computeSeriesStats } from '../../src/domain/stats'
+import type { KlineBar } from '../../src/core/types'
 
 const bars = (cs: number[]): KlineBar[] =>
   cs.map((c, i) => ({ date: `d${i}`, open: c, high: c, low: c, close: c }))
