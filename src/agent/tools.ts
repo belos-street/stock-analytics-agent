@@ -14,7 +14,7 @@ import { loadSkillTool } from './tools/skill'
 import { computeSeriesStatsTool } from './tools/analytics'
 import { getMarketOverview } from './tools/market'
 import { getPortfolioSnapshot } from './tools/portfolio'
-import { readWatchlistTool } from './tools/watchlist'
+import { readWatchlistTool } from './tools/docs'
 import { webSearchTool } from './tools/web'
 
 export { governTool, resetToolRuntime } from './tools/runtime'

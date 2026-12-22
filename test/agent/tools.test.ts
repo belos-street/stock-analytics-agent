@@ -8,18 +8,18 @@ import {
   readWatchlistTool,
   resetToolRuntime,
   webSearchTool
-} from '../src/agent/tools'
+} from '../../src/agent/tools'
 import {
   isSafeDocName,
   listWatchlistDocs,
   readWatchlistDoc
-} from '../src/agent/tools/watchlist'
-import { buildKlineWindow } from '../src/domain/stats'
-import { fail, isoFromQuoteTime, localISO, ok } from '../src/core/envelope'
-import { parsePositionHoldings } from '../src/data/position'
-import { checkCompliance } from '../src/domain/compliance'
-import { isSearchConfigured, normalizeUsCode, searchWeb } from '../src/data/sdk'
-import type { KlineBar } from '../src/core/types'
+} from '../../src/agent/tools/docs'
+import { buildKlineWindow } from '../../src/domain/stats'
+import { fail, isoFromQuoteTime, localISO, ok } from '../../src/core/envelope'
+import { parsePositionHoldings } from '../../src/data/position'
+import { checkCompliance } from '../../src/domain/compliance'
+import { isSearchConfigured, normalizeUsCode, searchWeb } from '../../src/data/sdk'
+import type { KlineBar } from '../../src/core/types'
 
 /** 300 根等值 bar，仅用于验证窗口截断 */
 const B300: KlineBar[] = Array.from({ length: 300 }, (_, i) => ({
