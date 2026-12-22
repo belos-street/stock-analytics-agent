@@ -7,15 +7,8 @@
  */
 
 import { readFileSync, existsSync, statSync } from 'fs'
-import { dirname, join } from 'path'
-import { fileURLToPath } from 'url'
+import { POSITION_FILE } from '../core/paths'
 import { localISO } from './envelope'
-
-/** 项目根目录（src/agent/ → 上两级） */
-const PROJECT_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
-
-/** 持仓配置文件路径 */
-const POSITION_FILE = join(PROJECT_ROOT, 'position.md')
 
 /**
  * 加载持仓配置文本（用于注入系统提示）。

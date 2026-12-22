@@ -4,24 +4,13 @@
  */
 
 import { existsSync, readdirSync, readFileSync, statSync } from 'fs'
-import { dirname, join, resolve, sep } from 'path'
-import { fileURLToPath } from 'url'
+import { join, resolve, sep } from 'path'
 import { tool } from 'langchain'
 import { z } from 'zod'
 import { fail, localISO, ok } from '../envelope'
 import type { EnvelopeMeta } from '../envelope'
+import { WATCHLIST_DIR } from '../../core/paths'
 import { governTool } from './runtime'
-
-/** 项目根目录（src/agent/tools/ → 上三级） */
-const PROJECT_ROOT = join(
-  dirname(fileURLToPath(import.meta.url)),
-  '..',
-  '..',
-  '..'
-)
-
-/** watchlist 目录（模式 2 读取白名单） */
-const WATCHLIST_DIR = join(PROJECT_ROOT, 'watchlist')
 
 /** 单次读取上限，避免超长报告挤爆上下文 */
 const MAX_CONTENT = 30000

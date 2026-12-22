@@ -5,25 +5,14 @@
  */
 
 import { existsSync, readFileSync } from 'fs'
-import { dirname, join } from 'path'
-import { fileURLToPath } from 'url'
 import { createAgent } from 'langchain'
 import { ChatOpenAI } from '@langchain/openai'
 import { loadModelConfig } from './config'
 import { agentTools } from './tools'
 import { renderSkillCatalog } from './skills'
 import { renderPositionContext } from './position'
+import { RULES_FILE } from '../core/paths'
 import { getSDK } from '../data/sdk'
-
-/** 口径与红线文件（模式 2 读取白名单，D21；不读 .agents/memory/） */
-const RULES_FILE = join(
-  dirname(fileURLToPath(import.meta.url)),
-  '..',
-  '..',
-  '.agents',
-  'rules',
-  'agent_brief.md'
-)
 
 /** 加载口径与红线（文件缺失时给兜底提示，不阻断启动） */
 export function renderRulesBrief(): string {

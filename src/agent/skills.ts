@@ -11,8 +11,8 @@
  */
 
 import { readdirSync, readFileSync, existsSync } from 'fs'
-import { dirname, join, resolve, sep } from 'path'
-import { fileURLToPath } from 'url'
+import { join, resolve, sep } from 'path'
+import { SKILLS_DIR } from '../core/paths'
 
 /** 单个 skill 的元信息 */
 export interface SkillInfo {
@@ -26,12 +26,6 @@ export interface SkillContent {
   description: string
   content: string
 }
-
-/** 项目根目录（src/agent/ → 上两级） */
-const PROJECT_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
-
-/** skills 目录 */
-const SKILLS_DIR = join(PROJECT_ROOT, '.agents', 'skills')
 
 /**
  * 解析 SKILL.md 的 frontmatter（name / description）与正文。
