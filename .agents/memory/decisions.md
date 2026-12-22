@@ -83,3 +83,101 @@
 - **结论**：`web_search` 新增 `deepseek` provider，端点 `POST https://api.deepseek.com/v1/tools/search`，鉴权复用 `OPENAI_API_KEY`（可用 `SEARCH_API_KEY` 覆盖），`SEARCH_BASE_URL` 可改端点；响应优先取 `summary`（600-800 字，面向模型）而非 `snippet`（100-200 字），`need_content=false`
 - **理由**：DeepSeek 已提供官方 Search/Fetch API，与 LLM 同一把 key，不必再申请 Tavily/Serper；按成功请求计费 $0.75/千次，空结果与失败不计费。Responses API 的内置 `web_search` 仅 `deepseek-v4-pro` 支持且本项目用 chat-completions + LangChain agent，故走独立 Search API 而非切换协议
 - **日期**：2026-11-04
+
+## D24 · 工具面收敛为受限原语，不开放任意读写与 Bash/Edit
+
+- **结论**：不引入任意 Bash / Edit / Glob / Grep，不开放任意路径的 `read_file` / `write_file`；读写一律收敛为固定目录的 `read_doc` / `write_doc`
+- **理由**：模式 2 的系统提示注入已覆盖 `position.md`、`.agents/skills/**`、`agent_brief.md`，`watchlist/` 已有读工具；真正缺的只有 `reports/` 历史报告。开放通用文件工具会让 `.agents/memory/` 等工程文件污染投顾回答（D21）
+- **日期**：2026-12-22
+- **来源**：`upgrade/v4.0/upgrade_plan.md`
+
+## D25 · 读能力收敛为单个 `read_doc`
+
+- **结论**：`read_watchlist` 更名并入 `read_doc`，读 `watchlist/` 与 `reports/` 下的 md/html；不传 `name` 列目录（mtime 倒序），传 `name` 返回正文（上限 30,000 字，超出 `truncated`）；`lstat` 拒符号链接 + `realpath` 双端归一
+- **理由**：不新增第三个读工具，避免工具面膨胀（冻结数见 D27）
+- **日期**：2026-12-22
+- **来源**：`upgrade/v4.0/upgrade_plan.md`
+
+## D26 · 写边界二分与唯一确认原语
+
+- **结论**：`--out` 属用户显式授权，免确认且不限路径；模型自发的 `write_doc` 仅限 `watchlist/`、`reports/`，且一律需授权（TTY 交互 / 非 TTY 需 `--allow-write`，确认矩阵见计划 §2.4）；`confirmWrite()` 是唯一确认原语，图化后复用不重写
+- **理由**：`--out` 加审批会打断 README 记录的无交互用法与既有脚本；用户指定路径属用户授权，模型自选路径才需审批
+- **日期**：2026-12-22
+- **来源**：`upgrade/v4.0/upgrade_plan.md`
+
+## D27 · 工具冻结数 10 → 12（D20 修订）
+
+- **结论**：工具冻结数由 10 修订为 **12**（D22 的 11 为过渡态）；`web_fetch` / `read_document` 本期不做，重启需先 spike 再按同一规则申请名额
+- **理由**：新增 `write_doc` 后工具面为 12；工具数膨胀风险用“冻结数 + 不做清单逐条理由”约束
+- **日期**：2026-12-22
+- **来源**：`upgrade/v4.0/upgrade_plan.md`
+
+## D28 · 上下文预算按工具设上限 + REPL 层压缩（不做统一 8,000 字截断）
+
+- **结论**：不采用“工具结果统一 8,000 字截断”，改为按工具设上限（`read_doc` 30,000 字 / `get_kline` 已有降级 / `web_search` 单条 800 字）+ 多轮在 REPL 层压缩（history 累计 > 30,000 字触发，保留最近 2 轮）
+- **理由**：统一截断会切碎 monthly K 线长结果，且与 `read_doc` 30,000 字自相矛盾；单工具上限与上下文预算应分层处理
+- **日期**：2026-12-22
+- **来源**：`upgrade/v4.0/upgrade_plan.md`
+
+## D29 · 目录迁移先立单一根锚点 `core/paths.ts`
+
+- **结论**：先新增 `src/core/paths.ts` 作为唯一 `import.meta.url` 锚点并加断言测试，再按 core → domain → data → cli → agent/runtime → agent/tools 顺序迁移；re-export barrel 不能替代该步骤
+- **理由**：`src/agent` 有 4 处用 `import.meta.url` 相对深度反推项目根，搬家即静默失效（`agent_brief.md` / skills 读空不报错）；静态 import 断裂 typecheck 可抓，只有锚点深度不行
+- **日期**：2026-12-22
+- **来源**：`upgrade/v4.0/upgrade_plan.md`
+
+## D30 · 不新建 `docs/`，README 阈值 450 行
+
+- **结论**：不新建 `docs/`，README 作为稳定入口；阈值 450 行（当前 398 行），超 450 行再拆
+- **理由**：再建一套文档必然双写漂移；当前行数已接近 400，本期工具表与目录树增量预算 ≤50 行
+- **日期**：2026-12-22
+- **来源**：`upgrade/v4.0/upgrade_plan.md`
+
+## D31 · 图化仅模式 2 runtime 显式化
+
+- **结论**：图化范围仅模式 2 的 runtime 显式化，模式 1 不变；不重写现有工具循环
+- **理由**：模式 1 由 harness 驱动（D2），工具循环已有测试与流式渲染稳定，重写成本高收益低
+- **日期**：2026-12-22
+- **来源**：`upgrade/v4.0/upgrade_plan.md`
+
+## D32 · 外层确定性 StateGraph + 内层既有 agent
+
+- **结论**：图结构为外层确定性 `StateGraph` + 内层现有 `createAgent` 作为 `agent` 节点（骨架固定 + 局部 agentic）
+- **理由**：步骤可枚举且有确定性验证信号（stats / compliance / report-review 结构检查），适合 workflow 主干；开放分支交给内层 agentic 循环
+- **日期**：2026-12-22
+- **来源**：`upgrade/v4.0/upgrade_plan.md`
+
+## D33 · `verify` 只门禁落盘与最终标记
+
+- **结论**：`verify` 只门禁落盘与最终标记，不门禁 stdout 流式输出；合规命中走 `revise` 重写并补打修订版，已输出流不回滚；`finalize` 如实标注已修订 / 已降级
+- **理由**：前置门禁需缓冲全文，首字延迟从秒级变十秒级，且与流式渲染保持冲突
+- **日期**：2026-12-22
+- **来源**：`upgrade/v4.0/upgrade_plan.md`
+
+## D34 · 审批只覆盖模型自发的写
+
+- **结论**：审批只覆盖模型自发的写——图模式下 `write_doc` 仅登记 `pendingWrites` 不落盘，`approval` 确认后由 `commit` 调 `commitWrite`（唯一写入口）；`--out` 保持免确认
+- **理由**：避免 verify / approval 在 agent 之后、文件已被工具提前写入的时序矛盾；`commit` 唯一落盘防止二次写
+- **日期**：2026-12-22
+- **来源**：`upgrade/v4.0/upgrade_plan.md`
+
+## D35 · 会话恢复走 `thread_id` + 官方 checkpointer
+
+- **结论**：会话恢复走 `thread_id` + 官方 checkpointer（优先 sqlite，落 `.agent-sessions/`），不自写 `BaseCheckpointSaver`；`maxReplan` 默认 1，超限降级为 `uncertain` 并输出 trace
+- **理由**：checkpointer 的 channels / pendingWrites / parentCheckpointId 自研序列化最脆；有界修订避免无限重写
+- **日期**：2026-12-22
+- **来源**：`upgrade/v4.0/upgrade_plan.md`
+
+## D36 · 图化以 P5 spike 为门
+
+- **结论**：图化以 P5 spike 为门——四条判据（包裹 / 嵌套流式 / 中断恢复 / 序列化）不通过则本轮只交付 P0–P4 + P8，版本照常发布
+- **理由**：不确定的图化价值由 spike 回答，不靠另开版本号拖延；验收口径是 v4.0 仍可发布
+- **日期**：2026-12-22
+- **来源**：`upgrade/v4.0/upgrade_plan.md`
+
+## D37 · 工具预算与递归上限联动
+
+- **结论**：`TOOL_BUDGET` 12 对应 `recursionLimit` 26（一次工具轮 ≈ 2 superstep）；图模式预算按一次图运行重置，`revise` 不重置
+- **理由**：当前 `recursionLimit: 12` 只够约 6 轮单调用，预算 8 今天就触不到，调 12 若不联动只会先撞 `GraphRecursionError`
+- **日期**：2026-12-22
+- **来源**：`upgrade/v4.0/upgrade_plan.md`
