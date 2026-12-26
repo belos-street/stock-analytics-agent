@@ -63,40 +63,14 @@ bun run check                          # typecheck + unit tests + golden + lint
 
 ## Architecture
 
-```mermaid
-graph TB
-    subgraph Agent["🤖 Agent layer · two runtimes"]
-        direction LR
-        M1["Mode 1 · hosted agent<br/>Trae/Cursor/Codex<br/>reads AGENTS.md + skills + position.md"]
-        M2["Mode 2 · self-hosted CLI<br/>--ask / --agent<br/>LangChain.js + .env LLM"]
-    end
+![v4.0 runtime graph: outer StateGraph + inner ReactAgent](upgrade/v4.0/graph.svg)
 
-    subgraph Skill["📚 Skill layer · .agents/"]
-        S1["25 investment skills<br/>stock-deep-analysis, etc."]
-        S2["3 business skills<br/>html-report / report-review"]
-        S3["3 dev skills<br/>belos-street / bun / grill-me"]
-    end
+> Vector source: [upgrade/v4.0/graph.svg](upgrade/v4.0/graph.svg); design & spike notes: [upgrade/v4.0/upgrade_plan.md](upgrade/v4.0/upgrade_plan.md), [upgrade/v4.0/spike_langgraph.md](upgrade/v4.0/spike_langgraph.md).
 
-    subgraph Data["⚙️ Data layer · src/"]
-        CLI["main.ts<br/>cli / domain / data / agent"]
-        STATS["stats.ts<br/>returns / drawdown / vol / corr / beta"]
-        SDK["quotes / funds / kline / dividends"]
-    end
-
-    Market["Eastmoney / Tiantian Fund<br/>A-shares · HK · US · funds"]
-
-    M1 -->|"load_skill + call CLI"| Skill
-    M2 -->|"12 tools + load_skill"| Skill
-    M1 --> Data
-    M2 --> Data
-    CLI --> STATS
-    CLI --> SDK
-    SDK --> Market
-```
-
-- **Agent layer** — decides who runs the LLM loop: a hosted IDE agent or the self-hosted runtime
+- **Agent layer** — two modes: mode 1 is a hosted IDE agent reading `AGENTS.md` + skills; mode 2 is the self-hosted CLI agent whose default graph runtime runs `route → agent → verify → revise → approval → commit → finalize` (the `agent` node wraps `createInvestAgent`'s tool loop; `--runtime legacy` falls back)
+- **Approval & recovery** — model-initiated `write_doc` is deferred into `pendingWrites`, approved via `interrupt()` + `confirmWrite()`, and committed by the single `commit` node; `bun:sqlite` checkpoints live in `.agent-sessions/`, enabling `--resume <threadId>` across processes
 - **Skill layer** — the investment methodology (conventions, bear-case discipline, valuation frameworks), loaded progressively to keep context small
-- **Data layer** — `main.ts` → `src/` → market data, shared by both modes; the stats module owns returns, drawdown, volatility, and correlation
+- **Data layer** — `main.ts` → `src/` (`core` / `domain` / `data` / `cli` / `agent.runtime` / `agent.tools`) → market data, shared by both modes; the stats module owns returns, drawdown, volatility, and correlation
 
 ## Skills
 

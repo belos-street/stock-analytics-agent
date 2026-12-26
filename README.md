@@ -171,41 +171,15 @@ bun run main.ts --ask "帮我分析一下招商银行的基本面" --runtime leg
 
 ## 系统架构
 
-```mermaid
-graph TB
-    subgraph Agent["🤖 Agent 层 · 两种使用模式"]
-        direction LR
-        M1["模式 1 · 托管 Agent 直读<br/>Trae/Cursor/Codex<br/>读 AGENTS.md + skills + position.md"]
-        M2["模式 2 · 独立 CLI<br/>--ask / --agent<br/>LangChain.js + .env LLM"]
-    end
+![v4.0 运行时图：外层 StateGraph + 内层 ReactAgent](upgrade/v4.0/graph.svg)
 
-    subgraph Skill["📚 Skill 层 · .agents/"]
-        S1["25 个投资 skill<br/>stock-deep-analysis 等"]
-        S2["3 个 business skill<br/>html-report / report-review<br/>skill-quality-review"]
-        S3["3 个 dev skill<br/>belos-street / bun / grill-me"]
-    end
-
-    subgraph Data["⚙️ 数据层 · src/"]
-        CLI["main.ts<br/>cli / domain / data / agent"]
-        STATS["stats.ts<br/>收益 / 回撤 / 波动 / corr / beta"]
-        SDK["行情 / 基金 / K线 / 股息"]
-    end
-
-    Market["东方财富 / 天天基金<br/>A股 · 港股 · 美股 · 基金"]
-
-    M1 -->|"load_skill + 调 CLI"| Skill
-    M2 -->|"12 个 tools + load_skill"| Skill
-    M1 --> Data
-    M2 --> Data
-    CLI --> STATS
-    CLI --> SDK
-    SDK --> Market
-```
+> 矢量源文件：[upgrade/v4.0/graph.svg](upgrade/v4.0/graph.svg)；图化设计与 spike 结论见 [upgrade/v4.0/upgrade_plan.md](upgrade/v4.0/upgrade_plan.md) 与 [upgrade/v4.0/spike_langgraph.md](upgrade/v4.0/spike_langgraph.md)。
 
 **分层说明**：
-- **Agent 层**：决定「谁来跑 LLM 循环」——托管 IDE Agent 直读 or 自托管 LangChain.js
+- **Agent 层**：两种使用模式——模式 1 托管 IDE Agent 直读 `AGENTS.md` + skills；模式 2 自托管 CLI Agent 默认 graph 运行时（`route → agent → verify → revise → approval → commit → finalize`，`agent` 节点内沿用 `createInvestAgent` 工具循环；`--runtime legacy` 可回退）
+- **审批与恢复**：模型自发写文件走 `write_doc` 延迟写 → `pendingWrites` → `approval`（`interrupt()` + `confirmWrite()`）→ `commit` 唯一落盘；`bun:sqlite` checkpoint 落 `.agent-sessions/`，支持 `--resume <threadId>` 跨进程恢复
 - **Skill 层**：投资方法论（口径纪律、空方论点、估值框架），渐进式加载不爆上下文
-- **数据层**：`main.ts` → `src/` → 行情/基金/K线/股息，两种模式共享；计算层负责收益、回撤、波动与相关性
+- **数据层**：`main.ts` → `src/`（`core` / `domain` / `data` / `cli` / `agent.runtime` / `agent.tools`）→ 行情/基金/K线/股息，两种模式共享；计算层负责收益、回撤、波动与相关性
 
 ## 快速开始
 
