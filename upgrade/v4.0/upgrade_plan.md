@@ -1,6 +1,6 @@
 # v4.0 升级计划：工具面、运行时与目录结构
 
-> 状态：P0–P6 已完成（D24–D37 已落 `.agents/memory/decisions.md`；测试门禁已拆分；`src/core/paths.ts` 单一根锚点；目录迁移到 `core / domain / data / cli / agent.runtime / agent.tools`；`read_doc` / `write_doc` 与 `--allow-write` / `--no-write` 已上线，工具 12 个；`TOOL_BUDGET` 12 / `recursionLimit` 26、REPL 上下文压缩、trace 耗时/字节诊断已上线；P5 spike 四条判据通过，见 [spike_langgraph.md](./spike_langgraph.md)；P6 图运行时 `--runtime=graph` 上线（route → agent → verify → revise → approval/commit → finalize、write_doc 延迟写入 pendingWrites、图级单测覆盖失败→修订→通过 / 超限降级，默认仍 legacy））；P7 待开始
+> 状态：P0–P7 已完成（D24–D39 已落 `.agents/memory/decisions.md`；测试门禁已拆分；`src/core/paths.ts` 单一根锚点；目录迁移到 `core / domain / data / cli / agent.runtime / agent.tools`；`read_doc` / `write_doc` 与 `--allow-write` / `--no-write` 已上线，工具 12 个；`TOOL_BUDGET` 12 / `recursionLimit` 26、REPL 上下文压缩、trace 耗时/字节诊断已上线；P5 spike 四条判据通过，见 [spike_langgraph.md](./spike_langgraph.md)；P6 图运行时 `--runtime=graph` 上线（route → agent → verify → revise → approval/commit → finalize、write_doc 延迟写入 pendingWrites、图级单测覆盖失败→修订→通过 / 超限降级，默认仍 legacy）；P7 审批走 `interrupt` + `confirmWrite`、`bun:sqlite` 极简 `BunSqliteSaver`（D38 修订 D35）、`--resume <threadId>` 跨进程恢复、`.agent-sessions/` 入 ignore）；P8 待开始
 > 基线：v3.1.1（11 个工具；离线用例 52 通过 / 0 失败，golden 2 通过，网络用例 7 条单列）
 > 范围：模式 2 自托管 CLI Agent（`main.ts` + `src/agent/`）；模式 1（`AGENTS.md` + skills 的 hosted agent）不变
 > 修订：本稿替代初版，并合并原 v4.1 LangGraph 方案（不拆版本）。初版问题逐条处理见 [附录 A](#附录-a--初版评审处理对照)；二轮评审处理见 [附录 B](#附录-b--二轮评审处理对照)。
@@ -387,7 +387,7 @@ S3 还要求：恢复后的证据台账（`evidence`）与恢复前一致，且 
 
 ### 5.6 持久化与审批
 
-- **checkpointer**：优先官方 `@langchain/langgraph-checkpoint-sqlite`（落 `.agent-sessions/`），**不自写 `BaseCheckpointSaver`**——`channels` / `pendingWrites` / `parentCheckpointId` 自己序列化是这套方案最脆的部分；
+- **checkpointer**：优先官方 `@langchain/langgraph-checkpoint-sqlite`（落 `.agent-sessions/`），**不自写 `BaseCheckpointSaver`**——`channels` / `pendingWrites` / `parentCheckpointId` 自己序列化是这套方案最脆的部分；（P5 实测 Bun 不支持其 `better-sqlite3` 依赖，P7 按 D38 修订 D35：改用 `bun:sqlite` 实现极简 `BunSqliteSaver`，表结构与官方对齐、serde 复用 `JsonPlusSerializer`）
 - 若只有内存 checkpointer：明确限定“仅支持 approval 处中断恢复，不支持工具调用中途恢复”，并写进 `--resume` 的帮助文本；
 - `.agent-sessions/` 加入 `.gitignore`；
 - 审批：`approvalNode` 内 `interrupt({ action, target, bytes, overwrite, summary })`（逐条 pending 逐条审批），恢复用 `new Command({ resume: { approved, by, note } })`；载荷与结果写入 trace；

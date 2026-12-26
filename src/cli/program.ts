@@ -25,6 +25,8 @@ export interface CliOptions {
   write: boolean
   /** Agent 运行时：legacy（默认）| graph */
   runtime: string
+  /** 恢复暂停在审批处的图会话（thread_id） */
+  resume: string
 }
 
 /** 构建并解析 CLI program，返回类型化选项 */
@@ -58,6 +60,11 @@ export function buildProgram(): CliOptions {
       '--runtime <runtime>',
       'Agent 运行时：legacy（默认，直接工具循环）| graph（外层 StateGraph + 校验）',
       'legacy'
+    )
+    .option(
+      '--resume <threadId>',
+      '恢复暂停在审批处的图会话（需 --runtime graph；TTY 交互确认，非 TTY 需 --allow-write）',
+      ''
     )
     .parse(process.argv)
 

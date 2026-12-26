@@ -23,6 +23,9 @@ watchlist/
 # 本地评测记录（含个人持仓数据，勿入库）
 eval/
 
+# 图运行时会话 checkpoint（P7）
+.agent-sessions/
+
 node_modules/
 
 # 环境变量（含密钥，勿提交）

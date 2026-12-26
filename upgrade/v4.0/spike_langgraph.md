@@ -12,10 +12,10 @@
 |---|---|
 | `@langchain/langgraph` | `1.5.1`，`langchain@1.5.18` 传递依赖，`node_modules` 单实例；`StateGraph` / `Annotation` / `interrupt` / `Command` / `MemorySaver` / `START` / `END` 均可导入 |
 | `@langchain/langgraph-checkpoint` | `1.2.0`，单实例 |
-| `@langchain/langgraph-checkpoint-sqlite` | 新增 devDependency `1.1.1`（peer `checkpoint ^1.2.0` 匹配）；依赖 `better-sqlite3@^12.10.0` |
+| `@langchain/langgraph-checkpoint-sqlite` | spike 时临时装 `1.1.1`（peer `checkpoint ^1.2.0` 匹配）；依赖 `better-sqlite3@^12.10.0`。**P7 已按 D38 移除**，改用 `src/agent/runtime/graph/checkpointer.ts` 的 `BunSqliteSaver`（`bun:sqlite` 实现 `BaseCheckpointSaver`） |
 | `better-sqlite3` × Bun | **不可用**：Bun 1.4.2 报 `'better-sqlite3' is not yet supported in Bun`（`ERR_DLOPEN_FAILED`）。Node v24.20.0 下可用，但生产运行时是 Bun |
-| 绕过方式（仅 spike） | `sqlite_shim.ts` 用 `bun:sqlite` 补齐 SqliteSaver 实际用到的差异（`.get()` 无行时 null→undefined；补 `Database.pragma()`），经 `tsconfig.spike.json` 的 `paths` 把 `better-sqlite3` 指到 shim，用 `bun --tsconfig-override` 注入；不改 `node_modules` / `src` |
-| 已知噪音 | `--tsconfig-override` 下 Bun 会打印一行 `Internal error: directory mismatch ...`，不影响执行结果 |
+| spike 当时绕过方式 | `sqlite_shim.ts` 用 `bun:sqlite` 补齐差异（`.get()` null→undefined；补 `.pragma()`），经 `--tsconfig-override` paths 注入；不改 `node_modules` / `src`。P7 采用 D38 方案后，spike S3 已改直接用生产 `BunSqliteSaver`，shim 与 tsconfig.spike.json 已删除 |
+| 已知噪音 | `--tsconfig-override` 下 Bun 曾打印一行 `Internal error: directory mismatch ...`（已随 override 移除而消失），不影响执行结果 |
 | 回放模型 | `@langchain/core/utils/testing` 有 `FakeListChatModel`，但 `createInvestAgent` 内建 `ChatOpenAI`；spike 改用本地 OpenAI 兼容回放服务器 `replay_llm.ts`（SSE 流式 + tool_calls），走真实 `ChatOpenAI` 请求链路，无需改 `src` |
 
 ---
@@ -73,15 +73,13 @@ spike 初版 SSE 所有响应共用 `id: 'chatcmpl-spike'`，LangGraph messages 
 - 原始 `BaseMessage` 直接 `JSON.stringify` 得到的是 lc 信封 `{"lc":1,"type":"constructor",...}`，不是字段本身，**不能直接入 State**；
 - `toDict()` 输出接近纯 JSON，但含 `undefined` 值键（如 `additional_kwargs.function_call`、`usage_metadata` 的 token details），JSON 往返会丢弃这些键——语义无丢失；需要严格 deepEqual 时先递归去 `undefined` 键（spike `s4_serialize.ts` 的 `stripUndefined`）。
 
-### 4.6 Bun 下的 sqlite checkpointer 待决策（影响 P7）
+### 4.6 Bun 下的 sqlite checkpointer（P7 已决策：D38 修订 D35）
 
-官方 `SqliteSaver` 依赖 `better-sqlite3`，Bun 1.4.2 无法加载原生绑定。spike 证明**只要有持久化 checkpointer，S3 的跨进程 interrupt/resume 机制完全可用**；但落地方式需在 P7 前从三者中选一：
+官方 `SqliteSaver` 依赖 `better-sqlite3`，Bun 1.4.2 无法加载原生绑定。spike 证明**只要有持久化 checkpointer，S3 的跨进程 interrupt/resume 机制完全可用**。P7 按方案 2 落地：
 
-1. 保留 shim 方案：`sqlite_shim.ts` + 运行时路径映射（需解决 `--tsconfig-override` 的噪音与打包分发方式）；
-2. 修订 D35：用 `bun:sqlite` 实现极简 `BaseCheckpointSaver`（仅 5 个方法：`getTuple` / `list` / `put` / `putWrites` / `deleteThread`，官方 SqliteSaver 源码可作蓝本）；
-3. 放弃跨进程恢复：降级为进程内 `MemorySaver` 审批，`--resume` 移出本期（计划 §5.2 S3 的失败降级路径）。
-
-> 建议在 P6 开工前明确该决定（`upgrade_plan.md` §5.6 / D35 同步修订）。
+- 修订 D35（D38）：`src/agent/runtime/graph/checkpointer.ts` 用 `bun:sqlite` 实现极简 `BunSqliteSaver`（`getTuple` / `list` / `put` / `putWrites` / `deleteThread`，表结构与官方 SqliteSaver 对齐，serde 复用 `JsonPlusSerializer`），默认落 `.agent-sessions/checkpoints.sqlite`（已入 `.gitignore`）；
+- 移除 `@langchain/langgraph-checkpoint-sqlite` 与 spike 的 `sqlite_shim.ts` / `tsconfig.spike.json`；`@langchain/langgraph@1.5.1`、`@langchain/langgraph-checkpoint@1.2.0` 提为直接依赖并锁版本；
+- spike S3 脚本改直接用生产 `BunSqliteSaver`，`run_all.ts` 不再需要 `--tsconfig-override`。
 
 ### 4.7 写策略与 pendingWrites 的捕获
 
@@ -93,7 +91,7 @@ spike 初版 SSE 所有响应共用 `id: 'chatcmpl-spike'`，LangGraph messages 
 
 ## 5. 结论与下一步
 
-1. 四条判据全部通过：**进入 P6 图包裹 + 校验**。
+1. 四条判据全部通过：**进入 P6 图包裹 + 校验**（P6 已完成）。
 2. P6 需按 §4.1 / §4.3 / §4.4 / §4.5 修正实现细节（ns 前缀过滤、字段/节点命名、纯 JSON State、幂等 approval）。
-3. P7 前需决策 §4.6 的 Bun 下 sqlite checkpointer 方案（shim / 自写 bun:sqlite saver / 降级 MemorySaver）。
+3. P7 的 Bun 下 sqlite checkpointer 已按 §4.6 方案 2 落地（D38：`bun:sqlite` 极简 `BunSqliteSaver`）。
 4. spike 范围限制：只验证图化机制，不含 verify 修订回路、预算耗尽降级、审批拒绝、真实 LLM 稳定性（§5.8 其余场景留给 P6/P7 单测与 P8 评测）。

@@ -1,5 +1,6 @@
 /**
  * P5 spike 总入口：依次运行 S1 / S2 / S4（同进程）与 S3（两个子进程，经 sqlite checkpointer）。
+ * P7 起 S3 改用生产 BunSqliteSaver（bun:sqlite），不再需要 --tsconfig-override 与 better-sqlite3 shim。
  * 用法：bun upgrade/v4.0/spike/run_all.ts
  */
 
@@ -10,13 +11,13 @@ import { runS4 } from './s4_serialize'
 
 const spikeDir = import.meta.dir
 const projectRoot = resolve(spikeDir, '../../..')
-const tsconfig = resolve(spikeDir, 'tsconfig.spike.json')
 
 function runChild(file: string): boolean {
-  const proc = Bun.spawnSync(
-    ['bun', '--tsconfig-override', tsconfig, resolve(spikeDir, file)],
-    { cwd: projectRoot, stdout: 'inherit', stderr: 'inherit' }
-  )
+  const proc = Bun.spawnSync(['bun', resolve(spikeDir, file)], {
+    cwd: projectRoot,
+    stdout: 'inherit',
+    stderr: 'inherit'
+  })
   return proc.exitCode === 0
 }
 

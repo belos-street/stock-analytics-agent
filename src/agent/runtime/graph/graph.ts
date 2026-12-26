@@ -1,9 +1,14 @@
 /**
- * 图组装（P6 · §5.3）：route → agent → verify → revise / approval → commit → finalize。
- * P6 不带 checkpointer（P7 加 interrupt + sqlite checkpointer + --resume）。
+ * 图组装（P6/P7 · §5.3）：route → agent → verify → revise / approval → commit → finalize。
+ * P7 带 checkpointer（默认 BunSqliteSaver 落 `.agent-sessions/`）以支持 approval interrupt + --resume。
  */
 
-import { END, START, StateGraph } from '@langchain/langgraph'
+import {
+  END,
+  START,
+  StateGraph,
+  type BaseCheckpointSaver
+} from '@langchain/langgraph'
 import { InvestGraphState } from './state'
 import {
   approvalNode,
@@ -22,10 +27,12 @@ export interface BuildInvestGraphOptions {
   writeEnabled?: boolean
   /** REPL 历史（最近若干轮，不含当前问题） */
   history?: Array<{ role: 'user' | 'assistant'; content: string }>
+  /** 持久化 checkpointer（P7）；不传则无状态编译（仅测试 / 一次性运行） */
+  checkpointer?: BaseCheckpointSaver
 }
 
 export function buildInvestGraph(options: BuildInvestGraphOptions = {}) {
-  return new StateGraph(InvestGraphState)
+  const builder = new StateGraph(InvestGraphState)
     .addNode('route', routeNode)
     .addNode(
       'agent',
@@ -64,5 +71,7 @@ export function buildInvestGraph(options: BuildInvestGraphOptions = {}) {
     )
     .addEdge('commit', 'finalize')
     .addEdge('finalize', END)
-    .compile()
+  return options.checkpointer
+    ? builder.compile({ checkpointer: options.checkpointer })
+    : builder.compile()
 }

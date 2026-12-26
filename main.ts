@@ -24,7 +24,7 @@ async function main() {
   }
 
   // AI agent 模式
-  if (options.agent || options.ask) {
+  if (options.agent || options.ask || options.resume) {
     const runtime: 'legacy' | 'graph' | null =
       options.runtime === 'graph'
         ? 'graph'
@@ -35,14 +35,21 @@ async function main() {
       console.error('--runtime 仅支持 legacy | graph')
       process.exit(1)
     }
+    if (options.resume && runtime !== 'graph') {
+      console.error('--resume 仅支持 --runtime graph')
+      process.exit(1)
+    }
     try {
-      const { askOnce, chatLoop } = await import('./src/agent/runtime/run')
+      const { askOnce, chatLoop, resumeOnce } =
+        await import('./src/agent/runtime/run')
       const runOptions = {
         allowWrite: options.allowWrite,
         noWrite: options.write === false,
         runtime
       }
-      if (options.ask) {
+      if (options.resume) {
+        console.log(await resumeOnce(options.resume, runOptions))
+      } else if (options.ask) {
         console.log(await askOnce(options.ask, options.out, runOptions))
       } else {
         await chatLoop(runOptions)

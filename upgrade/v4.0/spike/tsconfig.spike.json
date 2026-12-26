@@ -1,7 +1,0 @@
-{
-  "compilerOptions": {
-    "paths": {
-      "better-sqlite3": ["./sqlite_shim.ts"]
-    }
-  }
-}

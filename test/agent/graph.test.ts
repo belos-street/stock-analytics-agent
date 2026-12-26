@@ -1,25 +1,42 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { existsSync, mkdirSync, readFileSync, rmSync } from 'fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'fs'
+import { tmpdir } from 'os'
 import { join } from 'path'
+import {
+  Annotation,
+  Command,
+  END,
+  START,
+  StateGraph,
+  interrupt
+} from '@langchain/langgraph'
 import { WATCHLIST_DIR, REPORTS_DIR } from '../../src/core/paths'
 import {
   agentTools,
   loadSkillTool,
   resetToolRuntime
 } from '../../src/agent/tools'
-import { resetWritePolicy } from '../../src/agent/tools/docs'
+import {
+  configureWritePolicy,
+  resetWritePolicy
+} from '../../src/agent/tools/docs'
 import {
   TOOL_RISK,
   getGateway,
   startGateway,
   stopGateway
 } from '../../src/agent/tools/gateway'
+import { BunSqliteSaver } from '../../src/agent/runtime/graph/checkpointer'
+import { buildInvestGraph } from '../../src/agent/runtime/graph/graph'
 import {
   classifyTask,
   hasNumericClaim,
   verifyNode
 } from '../../src/agent/runtime/graph/nodes'
-import { runInvestGraph } from '../../src/agent/runtime/graph/runner'
+import {
+  resumeInvestGraph,
+  runInvestGraph
+} from '../../src/agent/runtime/graph/runner'
 import {
   graphInputSchema,
   type InvestGraphStateValue
@@ -76,7 +93,7 @@ function makeState(
   }
 }
 
-/** 用回放服务器跑一次图；屏蔽 runner 的 stderr 摘要，保持测试输出干净 */
+/** 用回放服务器跑一次图；默认注入内存 checkpointer，屏蔽 runner 的 stderr 摘要 */
 async function runWithReplay(
   steps: ReplayStep[],
   question: string,
@@ -87,7 +104,10 @@ async function runWithReplay(
   const originalError = console.error
   console.error = () => {}
   try {
-    return await runInvestGraph(question, options)
+    return await runInvestGraph(question, {
+      checkpointer: new BunSqliteSaver(':memory:'),
+      ...options
+    })
   } finally {
     console.error = originalError
     server.stop()
@@ -409,7 +429,7 @@ describe('图运行时 · 端到端（回放模型）', () => {
     expect(readFileSync(file, 'utf-8')).toBe(content)
   })
 
-  test('write_doc 未授权：不落盘，标记未落盘', async () => {
+  test('write_doc 未授权（非 TTY 无 --allow-write）：CONFIRMATION_REQUIRED 不落盘不挂起', async () => {
     const name = tempName('__graph_denied')
     const file = join(WATCHLIST_DIR, name)
     mkdirSync(WATCHLIST_DIR, { recursive: true })
@@ -433,11 +453,12 @@ describe('图运行时 · 端到端（回放模型）', () => {
 
     expect(result.state.approvalResult).toMatchObject({
       required: true,
-      approved: false
+      approved: false,
+      note: 'CONFIRMATION_REQUIRED'
     })
-    expect(result.state.uncertainty).toContain('未落盘')
+    expect(result.state.uncertainty).toContain('CONFIRMATION_REQUIRED')
     expect(result.state.trace.map((t) => `${t.node}:${t.event}`)).toContain(
-      'approval:rejected'
+      'approval:confirmation_required'
     )
     expect(existsSync(file)).toBe(false)
   })
@@ -494,5 +515,317 @@ describe('图运行时 · 端到端（回放模型）', () => {
       'finalize:revised'
     ])
     expect(readFileSync(file, 'utf-8')).toBe(goodContent)
+  })
+})
+
+describe('图运行时 · P7 审批中断与恢复（sqlite checkpointer）', () => {
+  /** 直接用图 + 内存/文件 saver 跑到 approval 中断，返回中断前状态值 */
+  async function pauseWithPendingWrite(
+    checkpointer: BunSqliteSaver,
+    threadId: string,
+    name: string,
+    content = '待审批内容'
+  ): Promise<InvestGraphStateValue> {
+    const server = startReplayServer([
+      {
+        toolCalls: [
+          {
+            id: 'call_1',
+            name: 'write_doc',
+            args: { dir: 'watchlist', name, content }
+          }
+        ]
+      },
+      { text: '已记录观察。' }
+    ])
+    useReplayEnv(server.baseURL)
+    const originalError = console.error
+    console.error = () => {}
+    const graph = buildInvestGraph({ checkpointer })
+    const config = { configurable: { thread_id: threadId } }
+    resetToolRuntime()
+    configureWritePolicy({ defer: true, confirm: async () => true })
+    startGateway()
+    try {
+      await graph.invoke({ question: '请写入一条观察记录' }, config)
+    } finally {
+      stopGateway()
+      resetWritePolicy()
+      console.error = originalError
+      server.stop()
+    }
+    const snapshot = await graph.getState(config)
+    return snapshot.values as unknown as InvestGraphStateValue
+  }
+
+  test('BunSqliteSaver：interrupt → resume 往返、list 与 deleteThread', async () => {
+    const saver = new BunSqliteSaver(':memory:')
+    const MiniState = Annotation.Root({
+      value: Annotation<string>({ reducer: (_a, b) => b, default: () => '' })
+    })
+    const graph = new StateGraph(MiniState)
+      .addNode('ask', async () => {
+        const resume = interrupt({ action: 'write', target: 'x' })
+        return { value: JSON.stringify(resume) }
+      })
+      .addEdge(START, 'ask')
+      .addEdge('ask', END)
+      .compile({ checkpointer: saver })
+    const config = { configurable: { thread_id: 't-1' } }
+
+    const first = (await graph.invoke({}, config)) as unknown as Record<
+      string,
+      unknown
+    >
+    expect(Array.isArray(first['__interrupt__'])).toBe(true)
+    const snapshot = await graph.getState(config)
+    expect(snapshot.next).toContain('ask')
+
+    const second = (await graph.invoke(
+      new Command({ resume: { approved: true } }),
+      config
+    )) as unknown as { value: string }
+    expect(second.value).toContain('"approved":true')
+
+    const tuples: unknown[] = []
+    for await (const tuple of saver.list(config)) tuples.push(tuple)
+    expect(tuples.length).toBeGreaterThan(0)
+
+    await saver.deleteThread('t-1')
+    expect(await saver.getTuple(config)).toBeUndefined()
+    saver.close()
+  })
+
+  test('TTY 确认通过：interrupt → confirmWrite → resume → commit 落盘', async () => {
+    const name = tempName('__graph_confirm')
+    const file = join(WATCHLIST_DIR, name)
+    mkdirSync(WATCHLIST_DIR, { recursive: true })
+    track(file)
+
+    const confirmCalls: Array<{ path: string; overwrite: boolean }> = []
+    const result = await runWithReplay(
+      [
+        {
+          toolCalls: [
+            {
+              id: 'call_1',
+              name: 'write_doc',
+              args: { dir: 'watchlist', name, content: '确认通过' }
+            }
+          ]
+        },
+        { text: '已记录观察。' }
+      ],
+      '请写入一条观察记录',
+      {
+        confirmPrompt: async (pending) => {
+          confirmCalls.push({
+            path: pending.path,
+            overwrite: pending.overwrite
+          })
+          return true
+        }
+      }
+    )
+
+    expect(confirmCalls).toEqual([
+      { path: `watchlist/${name}`, overwrite: false }
+    ])
+    expect(result.state.approvalResult).toMatchObject({
+      required: true,
+      approved: true,
+      by: 'user'
+    })
+    expect(result.state.trace.find((t) => t.node === 'approval')).toMatchObject(
+      { event: 'approved', resumed: true }
+    )
+    expect(result.state.trace.map((t) => `${t.node}:${t.event}`)).toEqual([
+      'route:done',
+      'agent:done',
+      'verify:passed',
+      'approval:approved',
+      'commit:written',
+      'finalize:done'
+    ])
+    expect(readFileSync(file, 'utf-8')).toBe('确认通过')
+    expect(result.threadId.length).toBeGreaterThan(0)
+  })
+
+  test('TTY 确认拒绝：不落盘，trace 标 rejected 且带 resumed', async () => {
+    const name = tempName('__graph_reject')
+    const file = join(WATCHLIST_DIR, name)
+    mkdirSync(WATCHLIST_DIR, { recursive: true })
+    track(file)
+
+    const result = await runWithReplay(
+      [
+        {
+          toolCalls: [
+            {
+              id: 'call_1',
+              name: 'write_doc',
+              args: { dir: 'watchlist', name, content: '应被拒绝' }
+            }
+          ]
+        },
+        { text: '已尝试记录观察。' }
+      ],
+      '请写入一条观察记录',
+      { confirmPrompt: async () => false }
+    )
+
+    expect(result.state.approvalResult).toMatchObject({
+      required: true,
+      approved: false
+    })
+    expect(result.state.uncertainty).toContain('未落盘')
+    expect(result.state.trace.find((t) => t.node === 'approval')).toMatchObject(
+      { event: 'rejected', resumed: true }
+    )
+    expect(result.state.trace.map((t) => t.node)).not.toContain('commit')
+    expect(existsSync(file)).toBe(false)
+  })
+
+  test('多条 pending 逐条审批：确认两次后全部落盘', async () => {
+    const name1 = tempName('__graph_multi1')
+    const name2 = tempName('__graph_multi2')
+    const file1 = join(WATCHLIST_DIR, name1)
+    const file2 = join(WATCHLIST_DIR, name2)
+    mkdirSync(WATCHLIST_DIR, { recursive: true })
+    track(file1)
+    track(file2)
+
+    const confirmCalls: string[] = []
+    const result = await runWithReplay(
+      [
+        {
+          toolCalls: [
+            {
+              id: 'call_1',
+              name: 'write_doc',
+              args: { dir: 'watchlist', name: name1, content: '文件一' }
+            },
+            {
+              id: 'call_2',
+              name: 'write_doc',
+              args: { dir: 'watchlist', name: name2, content: '文件二' }
+            }
+          ]
+        },
+        { text: '已记录两条观察。' }
+      ],
+      '请写入一条观察记录',
+      {
+        confirmPrompt: async (pending) => {
+          confirmCalls.push(pending.path)
+          return true
+        }
+      }
+    )
+
+    expect(confirmCalls.sort()).toEqual(
+      [`watchlist/${name1}`, `watchlist/${name2}`].sort()
+    )
+    expect(result.state.pendingWrites).toHaveLength(2)
+    expect(result.state.approvalResult).toMatchObject({
+      required: true,
+      approved: true
+    })
+    const approvalTrace = result.state.trace.find(
+      (t) => t.node === 'approval'
+    ) as { decisions?: Array<{ approved?: boolean }> } | undefined
+    expect(approvalTrace?.decisions).toHaveLength(2)
+    expect(readFileSync(file1, 'utf-8')).toBe('文件一')
+    expect(readFileSync(file2, 'utf-8')).toBe('文件二')
+  })
+
+  test('跨实例恢复（模拟进程重启）：不重跑 agent、evidence 一致、commit 落盘', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'p7-graph-'))
+    track(dir)
+    const dbPath = join(dir, 'checkpoints.sqlite')
+    const threadId = 'thread-resume-1'
+    const name = tempName('__graph_resume')
+    const content = '# 恢复测试\n\n内容\n'
+    const file = join(WATCHLIST_DIR, name)
+    mkdirSync(WATCHLIST_DIR, { recursive: true })
+    track(file)
+
+    const originalError = console.error
+    console.error = () => {}
+    try {
+      const saver1 = new BunSqliteSaver(dbPath)
+      const before = await pauseWithPendingWrite(
+        saver1,
+        threadId,
+        name,
+        content
+      )
+      saver1.close()
+
+      expect(before.evidence).toHaveLength(1)
+      expect(before.pendingWrites).toHaveLength(1)
+      expect(existsSync(file)).toBe(false)
+      // 中断前 trace 停在 verify
+      expect(before.trace.map((t) => `${t.node}:${t.event}`)).toEqual([
+        'route:done',
+        'agent:done',
+        'verify:passed'
+      ])
+
+      // 新 saver 实例（等价新进程）：不需要回放模型，agent 不重跑
+      const saver2 = new BunSqliteSaver(dbPath)
+      const confirmCalls: string[] = []
+      try {
+        const resumed = await resumeInvestGraph(threadId, {
+          checkpointer: saver2,
+          confirmPrompt: async (pending) => {
+            confirmCalls.push(pending.path)
+            return true
+          }
+        })
+        expect(confirmCalls).toEqual([`watchlist/${name}`])
+        expect(resumed.state.evidence).toEqual(before.evidence)
+        expect(resumed.state.pendingWrites).toEqual(before.pendingWrites)
+        expect(resumed.state.approvalResult).toMatchObject({
+          required: true,
+          approved: true
+        })
+        expect(resumed.state.trace.map((t) => `${t.node}:${t.event}`)).toEqual([
+          'route:done',
+          'agent:done',
+          'verify:passed',
+          'approval:approved',
+          'commit:written',
+          'finalize:done'
+        ])
+        expect(
+          resumed.state.trace.find((t) => t.node === 'approval')
+        ).toMatchObject({ resumed: true })
+        expect(readFileSync(file, 'utf-8')).toBe(content)
+        expect(resumed.streamed).toBe(false)
+      } finally {
+        saver2.close()
+      }
+    } finally {
+      console.error = originalError
+    }
+  })
+
+  test('resumeInvestGraph：非 TTY 无 --allow-write 直接 CONFIRMATION_REQUIRED', async () => {
+    const name = tempName('__graph_resume_denied')
+    const file = join(WATCHLIST_DIR, name)
+    mkdirSync(WATCHLIST_DIR, { recursive: true })
+    track(file)
+
+    const saver = new BunSqliteSaver(':memory:')
+    const threadId = 'thread-resume-denied'
+    const before = await pauseWithPendingWrite(saver, threadId, name)
+    expect(before.pendingWrites).toHaveLength(1)
+
+    await expect(
+      resumeInvestGraph(threadId, { checkpointer: saver, writeEnabled: true })
+    ).rejects.toThrow('CONFIRMATION_REQUIRED')
+    expect(existsSync(file)).toBe(false)
+    saver.close()
   })
 })

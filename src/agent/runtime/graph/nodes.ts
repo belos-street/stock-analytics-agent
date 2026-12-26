@@ -3,18 +3,20 @@
  * - agent：包装现有 createInvestAgent，模型自主选工具；工具经网关记账，write_doc 走 defer
  * - verify：确定性校验（合规词表 + 证据台账时点 + 报告结构检查），输出 issues
  * - revise：有界修订（revisionCount < maxReplan），超限转 finalize 标 degraded
- * - approval / commit：P6 为同步确认（confirmWrite）与唯一写入口（commitWrite）；P7 改 interrupt
+ * - approval：P7 走 interrupt() 逐条审批（TTY 由运行器用 confirmWrite 确认后 resume）；
+ *   非 TTY 无 --allow-write 直接 CONFIRMATION_REQUIRED 不挂起；--allow-write 直接放行
+ * - commit：唯一写入口（commitWrite）
  * - finalize：状态摘要（steps / 耗时 / 校验 / 修订 / 降级）
  */
 
 import { mkdtempSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
-import type { LangGraphRunnableConfig } from '@langchain/langgraph'
+import { interrupt, type LangGraphRunnableConfig } from '@langchain/langgraph'
 import { createInvestAgent } from '../agent'
 import { checkCompliance } from '../../../domain/compliance'
 import { TOOL_BUDGET } from '../../tools'
-import { commitWrite, confirmWrite, runReportCheck } from '../../tools/docs'
+import { commitWrite, getWritePolicy, runReportCheck } from '../../tools/docs'
 import { getGateway } from '../../tools/gateway'
 import {
   graphStateSchema,
@@ -241,31 +243,107 @@ export async function reviseNode(
   }
 }
 
-/** P6 同步审批：逐条调 confirmWrite（唯一确认原语）；P7 改为 interrupt */
+/** 审批中断载荷（§5.6：action / target / bytes / overwrite / summary） */
+export interface ApprovalInterruptPayload {
+  action: 'write'
+  target: string
+  bytes: number
+  overwrite: boolean
+  summary: string
+}
+
+/** 审批恢复载荷（Command resume） */
+export interface ApprovalDecision {
+  approved: boolean
+  by?: string
+  note?: string
+}
+
+/**
+ * 审批节点（P7 · §5.6）：只管模型自发的 pendingWrites。
+ * - --allow-write：直接放行（by=allow-write），不中断；
+ * - 非 TTY 且无 --allow-write：直接返回 CONFIRMATION_REQUIRED，不阻塞 stdin、不中断；
+ * - TTY（注入了 confirm）：逐条 pending 调 interrupt()，由运行器用 confirmWrite() 确认后 resume；
+ *   resume 时节点从头重跑，interrupt() 返回上一条决策，全部通过才进 commit。
+ */
 export async function approvalNode(
   state: InvestGraphStateValue
 ): Promise<StateUpdate> {
   if (state.pendingWrites.length === 0) {
     return { approvalResult: { required: false } }
   }
+  const policy = getWritePolicy()
+
+  if (policy.allowWrite === true) {
+    return {
+      approvalResult: { required: true, approved: true, by: 'allow-write' },
+      trace: [
+        {
+          node: 'approval',
+          event: 'approved',
+          by: 'allow-write',
+          paths: state.pendingWrites.map((w) => w.path)
+        }
+      ]
+    }
+  }
+
+  if (!policy.confirm) {
+    return {
+      approvalResult: {
+        required: true,
+        approved: false,
+        note: 'CONFIRMATION_REQUIRED'
+      },
+      uncertainty: 'CONFIRMATION_REQUIRED：非 TTY 写文件需 --allow-write',
+      trace: [
+        {
+          node: 'approval',
+          event: 'confirmation_required',
+          paths: state.pendingWrites.map((w) => w.path)
+        }
+      ]
+    }
+  }
+
+  const decisions: Array<{ path: string } & ApprovalDecision> = []
   let approved = true
   for (const pending of state.pendingWrites) {
-    // 逐条确认：遇到拒绝即停，不能并发弹多个确认（P7 改 interrupt 后同样逐条）
-    // eslint-disable-next-line no-await-in-loop
-    const ok = await confirmWrite(pending)
-    if (!ok) {
+    const payload: ApprovalInterruptPayload = {
+      action: 'write',
+      target: pending.path,
+      bytes: pending.bytes,
+      overwrite: pending.overwrite,
+      summary: `${pending.overwrite ? '覆盖' : '新建'} ${pending.path}（${pending.bytes} 字节）`
+    }
+    // 逐条中断审批：resume 后 interrupt() 返回该条的决策，节点从头重跑重放已决策项
+    const decision = interrupt(payload) as ApprovalDecision | undefined
+    const item: { path: string } & ApprovalDecision = {
+      path: pending.path,
+      approved: decision?.approved === true,
+      ...(decision?.by ? { by: decision.by } : {}),
+      ...(decision?.note ? { note: decision.note } : {})
+    }
+    decisions.push(item)
+    if (!item.approved) {
       approved = false
       break
     }
   }
+
   const trace: TraceEntry = {
     node: 'approval',
     event: approved ? 'approved' : 'rejected',
-    paths: state.pendingWrites.map((w) => w.path)
+    resumed: true,
+    decisions
   }
   if (approved) {
     return {
-      approvalResult: { required: true, approved: true },
+      approvalResult: {
+        required: true,
+        approved: true,
+        by: decisions[0]?.by ?? 'user'
+      },
       trace: [trace]
     }
   }

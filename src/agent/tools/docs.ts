@@ -86,6 +86,11 @@ export function resetWritePolicy(): void {
   writePolicy = {}
 }
 
+/** 读取当前写策略（approval 节点据此决定：放行 / 中断确认 / CONFIRMATION_REQUIRED） */
+export function getWritePolicy(): Readonly<WritePolicy> {
+  return writePolicy
+}
+
 function docDirPath(dir: DocDir): string {
   return dir === 'reports' ? REPORTS_DIR : WATCHLIST_DIR
 }

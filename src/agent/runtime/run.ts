@@ -23,7 +23,7 @@ import {
 import { checkCompliance } from '../../domain/compliance'
 import { loadPositionBrief } from '../../data/position'
 import { compactHistory, summarizeHistory } from './compact'
-import { runInvestGraph } from './graph/runner'
+import { resumeInvestGraph, runInvestGraph } from './graph/runner'
 import {
   describeToolCall,
   finishToolCall,
@@ -336,8 +336,33 @@ async function askOnceGraph(
     confirmPrompt
   })
   if (out) saveReport(out, result.answer)
-  // TTY：图运行器已块流式输出；非 TTY：一次性渲染成品 + 溯源（与 legacy 输出格式一致）
-  if (process.stdout.isTTY === true) return ''
+  // TTY：图运行器已块流式输出（恢复轮无流式时补打）；非 TTY：一次性渲染成品 + 溯源
+  if (process.stdout.isTTY === true) {
+    if (!result.streamed) console.log(renderMarkdown(result.answer))
+    return ''
+  }
+  const trace = renderTrace(result.calls)
+  return trace
+    ? `${renderMarkdown(result.answer)}\n${trace}`
+    : renderMarkdown(result.answer)
+}
+
+/** 恢复暂停在审批处的图会话（--resume <threadId>）：从 sqlite checkpoint 继续，不重复已完成取证 */
+export async function resumeOnce(
+  threadId: string,
+  options: AgentRunOptions = {}
+): Promise<string> {
+  const writeEnabled = options.noWrite !== true
+  const confirmPrompt = writeEnabled ? createAskConfirm() : undefined
+  const result = await resumeInvestGraph(threadId, {
+    writeEnabled,
+    allowWrite: options.allowWrite,
+    confirmPrompt
+  })
+  if (process.stdout.isTTY === true) {
+    if (!result.streamed) console.log(renderMarkdown(result.answer))
+    return ''
+  }
   const trace = renderTrace(result.calls)
   return trace
     ? `${renderMarkdown(result.answer)}\n${trace}`

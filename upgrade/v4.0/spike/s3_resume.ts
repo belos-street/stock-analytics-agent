@@ -8,7 +8,7 @@ import { deepStrictEqual } from 'node:assert/strict'
 import { existsSync, readFileSync, rmSync } from 'fs'
 import { join } from 'path'
 import { Command } from '@langchain/langgraph'
-import { SqliteSaver } from '@langchain/langgraph-checkpoint-sqlite'
+import { BunSqliteSaver } from '../../../src/agent/runtime/graph/checkpointer'
 import { WATCHLIST_DIR } from '../../../src/core/paths'
 import { buildApprovalGraph } from './spike_graph'
 import { createChecker } from './spike_check'
@@ -59,7 +59,7 @@ export async function runS3Resume(): Promise<boolean> {
     JSON.stringify(before.trace.map((t) => `${t.node}:${t.event}`))
   )
 
-  const checkpointer = SqliteSaver.fromConnString(S3_DB)
+  const checkpointer = new BunSqliteSaver(S3_DB)
   const graph = buildApprovalGraph({
     checkpointer,
     counterFile: S3_COUNTER,

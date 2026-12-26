@@ -181,3 +181,17 @@
 - **理由**：当前 `recursionLimit: 12` 只够约 6 轮单调用，预算 8 今天就触不到，调 12 若不联动只会先撞 `GraphRecursionError`
 - **日期**：2026-12-22
 - **来源**：`upgrade/v4.0/upgrade_plan.md`
+
+## D38 · 修订 D35：Bun 下改用 `bun:sqlite` 极简 checkpointer
+
+- **结论**：官方 `@langchain/langgraph-checkpoint-sqlite` 依赖 `better-sqlite3`，Bun 1.4.2 无法加载原生绑定（P5 spike 实测 `ERR_DLOPEN_FAILED`）；按方案 2 修订 D35——`src/agent/runtime/graph/checkpointer.ts` 用 `bun:sqlite` 实现极简 `BunSqliteSaver`（`getTuple` / `list` / `put` / `putWrites` / `deleteThread`，表结构与官方 SqliteSaver 对齐，serde 复用 `JsonPlusSerializer`），默认落 `.agent-sessions/checkpoints.sqlite`（入 `.gitignore`）；移除 `@langchain/langgraph-checkpoint-sqlite`，`@langchain/langgraph@1.5.1` / `@langchain/langgraph-checkpoint@1.2.0` 提为直接依赖并锁版本
+- **理由**：官方 sqlite saver 在 Bun 运行时不可用；shim + 路径映射（`--tsconfig-override`）是打包与分发 hack；自写仅 5 个方法且已有 S3/S4 序列化证据，避免路径别名与原生依赖
+- **日期**：2026-12-26
+- **来源**：`upgrade/v4.0/upgrade_plan.md`、`upgrade/v4.0/spike_langgraph.md`
+
+## D39 · 图模式审批走 `interrupt` + `confirmWrite`，`--resume` 跨进程恢复
+
+- **结论**：`approval` 节点按写策略分三条路径——`--allow-write` 直接放行；非 TTY 且无 `--allow-write` 直接返回 `CONFIRMATION_REQUIRED` 不挂起；TTY 注入 confirm 时逐条 `interrupt({ action, target, bytes, overwrite, summary })`，由运行器用 `confirmWrite()`（唯一确认原语）决策后 `Command({ resume })` 恢复，`commit` 为唯一落盘入口；新增 `--resume <threadId>`（仅 `--runtime graph`），从同一 sqlite checkpoint 恢复且不重跑 agent 节点；trace 以 `approval` 条目的 `resumed: true` 标记恢复轮；State 字段用 `approvalResult`（LangGraph 节点名不能与 State 字段同名）
+- **理由**：审批只覆盖模型自发的写（D26/D34），跨进程恢复满足 §5.8 验收；恢复时节点从头重跑，approval 在 `interrupt()` 之前必须无副作用
+- **日期**：2026-12-26
+- **来源**：`upgrade/v4.0/upgrade_plan.md` §2.4 / §5.6 / §5.8

@@ -6,7 +6,7 @@
 
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { join } from 'path'
-import { SqliteSaver } from '@langchain/langgraph-checkpoint-sqlite'
+import { BunSqliteSaver } from '../../../src/agent/runtime/graph/checkpointer'
 import { WATCHLIST_DIR } from '../../../src/core/paths'
 import { buildApprovalGraph } from './spike_graph'
 import { createChecker } from './spike_check'
@@ -37,7 +37,8 @@ export async function runS3Interrupt(): Promise<boolean> {
   rmSync(reportFile, { force: true })
   mkdirSync(S3_DIR, { recursive: true })
 
-  const checkpointer = SqliteSaver.fromConnString(S3_DB)
+  // P7 起用生产 saver（bun:sqlite 极简 BaseCheckpointSaver，D38 修订 D35）替代官方 sqlite saver
+  const checkpointer = new BunSqliteSaver(S3_DB)
   const graph = buildApprovalGraph({
     checkpointer,
     counterFile: S3_COUNTER,
