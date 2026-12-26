@@ -11,6 +11,14 @@ export interface ToolCallRecord {
   name: string
   /** 工具入参 */
   input: Record<string, unknown>
+  /** 耗时（毫秒），由 on_tool_start / on_tool_end 事件时间差得出 */
+  ms?: number
+  /** 工具输出字节数 */
+  bytes?: number
+  /** 失败信封里的错误码（或工具抛错时的 TOOL_ERROR） */
+  errorCode?: string
+  /** 输出信封 meta.cached === true（同参 memo 命中） */
+  cached?: boolean
 }
 
 /** 工具中文名映射 */
@@ -80,6 +88,82 @@ export function renderTrace(calls: ToolCallRecord[]): string {
   }
 
   return lines.join('\n')
+}
+
+/**
+ * 从工具输出读取状态（§3.3）：bytes 取输出字节数，
+ * errorCode / cached 从信封读取（on_tool_end 的 output 可能是 ToolMessage，取 content）。
+ */
+export function parseToolOutput(output: unknown): {
+  bytes: number
+  errorCode?: string
+  cached?: boolean
+} {
+  const text = outputText(output)
+  const bytes = Buffer.byteLength(text, 'utf-8')
+  try {
+    const parsed = JSON.parse(text) as {
+      ok?: boolean
+      error?: { code?: unknown }
+      meta?: { cached?: unknown }
+    }
+    if (parsed?.ok === false && typeof parsed.error?.code === 'string') {
+      return { bytes, errorCode: parsed.error.code }
+    }
+    if (parsed?.ok === true && parsed.meta?.cached === true) {
+      return { bytes, cached: true }
+    }
+  } catch {
+    // 非 JSON 输出（如桩函数）只记字节数
+  }
+  return { bytes }
+}
+
+/** 工具输出转文本：字符串 / ToolMessage.content / 其他对象序列化 */
+function outputText(output: unknown): string {
+  if (typeof output === 'string') return output
+  if (output && typeof output === 'object' && 'content' in output) {
+    const content = (output as { content?: unknown }).content
+    if (typeof content === 'string') return content
+    if (Array.isArray(content)) {
+      return content
+        .map((part: unknown) => {
+          if (typeof part === 'string') return part
+          const text = (part as { text?: unknown })?.text
+          return typeof text === 'string' ? text : ''
+        })
+        .join('')
+    }
+  }
+  if (output === null || output === undefined) return ''
+  try {
+    return JSON.stringify(output)
+  } catch {
+    return String(output)
+  }
+}
+
+/**
+ * trace 诊断行（只走 stderr，stdout 仍只有回答）：
+ * 每个工具调用一行，含耗时 / 字节 / 状态（ok / cached / error=CODE）。
+ */
+export function renderTraceDiagnostics(calls: ToolCallRecord[]): string {
+  if (calls.length === 0) return ''
+  return calls
+    .map((call) => {
+      const parts = [`[trace] ${call.name}`]
+      if (call.ms !== undefined) parts.push(`${call.ms}ms`)
+      if (call.bytes !== undefined) parts.push(formatBytes(call.bytes))
+      if (call.errorCode) parts.push(`error=${call.errorCode}`)
+      else if (call.cached) parts.push('cached')
+      else parts.push('ok')
+      return parts.join(' ')
+    })
+    .join('\n')
+}
+
+function formatBytes(n: number): string {
+  return n >= 1024 ? `${(n / 1024).toFixed(1)}KB` : `${n}B`
 }
 
 function str(v: unknown): string {

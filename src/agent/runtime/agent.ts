@@ -7,7 +7,7 @@
 import { createAgent } from 'langchain'
 import { ChatOpenAI } from '@langchain/openai'
 import { loadModelConfig } from './config'
-import { agentTools } from '../tools'
+import { agentTools, TOOL_BUDGET } from '../tools'
 import { buildSystemPrompt } from './prompt'
 
 export interface InvestAgentOptions {
@@ -34,9 +34,10 @@ export function createInvestAgent(
     ? agentTools
     : agentTools.filter((t) => t.name !== 'write_doc')
   const base = buildSystemPrompt({ writeEnabled })
+  // 一次工具轮 ≈ 2 个 superstep（model + tools），递归上限随 TOOL_BUDGET 联动（D37）
   return createAgent({
     model,
     tools,
     systemPrompt: runtimeContext ? `${base}\n\n${runtimeContext}` : base
-  }).withConfig({ recursionLimit: 12 })
+  }).withConfig({ recursionLimit: 2 * TOOL_BUDGET + 2 })
 }

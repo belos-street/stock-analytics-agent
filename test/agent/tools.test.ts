@@ -14,7 +14,11 @@ import { buildKlineWindow } from '../../src/domain/stats'
 import { fail, isoFromQuoteTime, localISO, ok } from '../../src/core/envelope'
 import { parsePositionHoldings } from '../../src/data/position'
 import { checkCompliance } from '../../src/domain/compliance'
-import { isSearchConfigured, normalizeUsCode, searchWeb } from '../../src/data/sdk'
+import {
+  isSearchConfigured,
+  normalizeUsCode,
+  searchWeb
+} from '../../src/data/sdk'
 import type { KlineBar } from '../../src/core/types'
 
 /** 300 根等值 bar，仅用于验证窗口截断 */
@@ -48,28 +52,38 @@ describe('agent 工具调用治理', () => {
     expect(limited.windowBars).toBe(60)
   })
 
-  test('2. 单轮第 9 次调用返回 TOOL_BUDGET_EXCEEDED', async () => {
+  test('2. 单轮第 13 次调用返回 TOOL_BUDGET_EXCEEDED', async () => {
     let hits = 0
     const stub = governTool('stub', async () => {
       hits += 1
       return 'ok'
     })
     const outputs: string[] = []
-    for (let i = 0; i < 9; i++) outputs.push(await stub({ i }))
-    expect(hits).toBe(8)
-    expect(JSON.parse(outputs[8]).error.code).toBe('TOOL_BUDGET_EXCEEDED')
+    for (let i = 0; i < 13; i++) outputs.push(await stub({ i }))
+    expect(hits).toBe(12)
+    expect(JSON.parse(outputs[12]).error.code).toBe('TOOL_BUDGET_EXCEEDED')
   })
 
-  test('3. 同参第二次调用命中 memo，不再执行', async () => {
+  test('3. 同参第二次调用命中 memo，不再执行，信封标 cached', async () => {
     let hits = 0
     const stub = governTool('stub', async () => {
       hits += 1
-      return `r${hits}`
+      return ok(
+        { v: hits },
+        {
+          source: 'test',
+          asOf: localISO(),
+          asOfKind: 'fetch',
+          fetchedAt: localISO()
+        }
+      )
     })
-    const first = await stub({ code: 'sh600519' })
-    const second = await stub({ code: 'sh600519' })
+    const first = JSON.parse(await stub({ code: 'sh600519' }))
+    const second = JSON.parse(await stub({ code: 'sh600519' }))
     expect(hits).toBe(1)
-    expect(second).toBe(first)
+    expect(first.meta.cached).toBeUndefined()
+    expect(second.meta.cached).toBe(true)
+    expect(second.data).toEqual(first.data)
   })
 
   test('5. envelope：成功带 source/asOf/unit，失败带 code/hint/retryable', () => {

@@ -135,10 +135,27 @@ export function currencyOf(quotes: StockQuote[]): string {
   return list.length === 1 ? list[0] : 'MIXED'
 }
 
-/** 单轮工具预算：按调用次数计（含 memo 命中），第 9 次直接拒绝 */
-const TOOL_BUDGET = 8
+/** 单轮工具预算：按调用次数计（含 memo 命中），第 13 次直接拒绝（D37） */
+export const TOOL_BUDGET = 12
 let toolCalls = 0
 const toolMemo = new Map<string, string>()
+
+/** memo 命中时在成功信封 meta 标 cached: true（不改写 memo 内保存的原值） */
+function markCached(raw: string): string {
+  try {
+    const parsed = JSON.parse(raw) as {
+      ok?: boolean
+      meta?: Record<string, unknown>
+    }
+    if (parsed?.ok === true && parsed.meta) {
+      parsed.meta.cached = true
+      return JSON.stringify(parsed, null, 2)
+    }
+  } catch {
+    // 非 JSON 输出按原样返回
+  }
+  return raw
+}
 
 /** 重置单轮工具运行时（每次 askOnce / REPL 单轮开始时调用） */
 export function resetToolRuntime(): void {
@@ -158,7 +175,7 @@ export function governTool<A>(
     }
     const key = `${name}:${JSON.stringify(args)}`
     const cached = toolMemo.get(key)
-    if (cached !== undefined) return cached
+    if (cached !== undefined) return markCached(cached)
     try {
       const result = await run(args)
       toolMemo.set(key, result)

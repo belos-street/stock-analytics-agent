@@ -26,6 +26,8 @@ export interface EnvelopeMeta {
   /** 缺失的字段/代码及原因 */
   missing?: MissingField[]
   stale?: boolean
+  /** governTool 同参 memo 命中时置 true（仅命中时出现） */
+  cached?: boolean
   /** 报告结构检查结果（write_doc 写 reports/*.md 时返回） */
   checks?: string[]
 }

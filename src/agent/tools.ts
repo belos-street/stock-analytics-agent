@@ -17,7 +17,7 @@ import { getPortfolioSnapshot } from './tools/portfolio'
 import { readDocTool, writeDocTool } from './tools/docs'
 import { webSearchTool } from './tools/web'
 
-export { governTool, resetToolRuntime } from './tools/runtime'
+export { TOOL_BUDGET, governTool, resetToolRuntime } from './tools/runtime'
 export { configureWritePolicy, resetWritePolicy } from './tools/docs'
 export {
   getStockQuote,

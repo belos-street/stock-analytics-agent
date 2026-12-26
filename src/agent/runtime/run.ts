@@ -22,7 +22,14 @@ import {
 } from '../tools/docs'
 import { checkCompliance } from '../../domain/compliance'
 import { loadPositionBrief } from '../../data/position'
-import { describeToolCall, renderTrace, type ToolCallRecord } from './trace'
+import { compactHistory, summarizeHistory } from './compact'
+import {
+  describeToolCall,
+  parseToolOutput,
+  renderTrace,
+  renderTraceDiagnostics,
+  type ToolCallRecord
+} from './trace'
 import {
   renderMarkdown,
   createSpinner,
@@ -131,6 +138,8 @@ async function runWithProgress(
 
   const calls: ToolCallRecord[] = []
   let answer = ''
+  // 工具开始事件：run_id → 调用记录下标与开始时刻（用于算耗时）
+  const starts = new Map<string, { index: number; at: number }>()
 
   // 流式打字机效果仅在真实终端（TTY）生效；管道/脚本调用走一次性渲染
   const isTTY = process.stdout.isTTY === true
@@ -165,10 +174,22 @@ async function runWithProgress(
           input: ev.data?.input ?? {}
         }
         calls.push(call)
+        if (ev.run_id) {
+          starts.set(ev.run_id, {
+            index: calls.length - 1,
+            at: performance.now()
+          })
+        }
         if (isTTY) {
           spinner.text = describeToolCall(call)
           if (!spinner.isSpinning) spinner.start()
         }
+        continue
+      }
+
+      // 工具结束 / 抛错：补耗时、字节、错误码与 cached（§3.3）
+      if (ev.event === 'on_tool_end' || ev.event === 'on_tool_error') {
+        finishToolCall(calls, starts, ev)
         continue
       }
 
@@ -202,7 +223,37 @@ async function runWithProgress(
   // TTY：冲刷剩余块（最后未闭合部分）
   if (isTTY && streaming) streamer.end()
 
+  // trace 诊断（耗时 / 字节 / 状态）只走 stderr，stdout 仍只有回答（§3.3）
+  const diagnostics = renderTraceDiagnostics(calls)
+  if (diagnostics) console.error(diagnostics)
+
   return { answer, calls }
+}
+
+/** 工具结束事件：补齐耗时 / 字节 / 状态；优先按 run_id 对应，缺失时按同名未完成记录兜底 */
+function finishToolCall(
+  calls: ToolCallRecord[],
+  starts: Map<string, { index: number; at: number }>,
+  ev: {
+    event: string
+    name?: string
+    run_id?: string
+    data?: { output?: unknown }
+  }
+): void {
+  const start = ev.run_id ? starts.get(ev.run_id) : undefined
+  if (ev.run_id) starts.delete(ev.run_id)
+  const index =
+    start?.index ??
+    calls.findLastIndex((c) => c.name === ev.name && c.ms === undefined)
+  const call = calls[index]
+  if (!call) return
+  call.ms = Math.round(performance.now() - (start?.at ?? performance.now()))
+  if (ev.event === 'on_tool_error') {
+    call.errorCode = 'TOOL_ERROR'
+    return
+  }
+  Object.assign(call, parseToolOutput(ev.data?.output))
 }
 
 /** 合规命中后让模型重写一次；请求失败时保留原文 */
@@ -290,6 +341,24 @@ export async function askOnce(
   return trace ? `${renderMarkdown(answer)}\n${trace}` : renderMarkdown(answer)
 }
 
+/** REPL 每轮开始前的历史压缩：超阈值则摘要并替换，失败保留原历史（§3.2） */
+async function compactIfNeeded(
+  history: Array<{ role: 'user' | 'assistant'; content: string }>
+): Promise<void> {
+  try {
+    const compacted = await compactHistory(history, summarizeHistory)
+    if (!compacted.summary) return
+    history.splice(0, history.length, ...compacted.history)
+    console.error(
+      `[上下文压缩] 历史 ${compacted.beforeChars} 字 → ${compacted.afterChars} 字\n摘要：${compacted.summary}`
+    )
+  } catch (error) {
+    console.error(
+      `[上下文压缩] 失败，保留原历史：${error instanceof Error ? error.message : String(error)}`
+    )
+  }
+}
+
 /** 交互式多轮对话（REPL） */
 export async function chatLoop(options: AgentRunOptions = {}): Promise<void> {
   console.error(
@@ -310,8 +379,7 @@ export async function chatLoop(options: AgentRunOptions = {}): Promise<void> {
   // TTY 写确认复用同一 readline，避免另开接口抢 stdin（§2.4）
   const confirmPrompt =
     writeEnabled && process.stdin.isTTY === true
-      ? (pending: PendingWrite) =>
-          prompt(rl, confirmLabel(pending)).then(isYes)
+      ? (pending: PendingWrite) => prompt(rl, confirmLabel(pending)).then(isYes)
       : undefined
 
   try {
@@ -334,6 +402,9 @@ export async function chatLoop(options: AgentRunOptions = {}): Promise<void> {
 
       history.push({ role: 'user', content: trimmed })
       try {
+        // 多轮压缩（§3.2）：累计超阈值时生成摘要，替换最近 2 轮以外的历史
+        // eslint-disable-next-line no-await-in-loop
+        await compactIfNeeded(history)
         // 每轮重建 agent：运行时上下文（日期/交易日）随轮次更新
         const agent = createInvestAgent(await renderRuntimeContext(), {
           writeEnabled
