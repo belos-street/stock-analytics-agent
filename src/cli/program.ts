@@ -35,8 +35,8 @@ export function buildProgram(): CliOptions {
 
   program
     .name('stock-analytics')
-    .description('股市投资分析助手 V3.1')
-    .version('3.1.1')
+    .description('股市投资分析助手 V4.0')
+    .version('4.0.0')
     .option(
       '-s, --stocks <codes>',
       'A股/ETF/指数代码列表（逗号分隔，sh/sz前缀可省略）',
@@ -58,8 +58,8 @@ export function buildProgram(): CliOptions {
     .option('--no-write', '本轮禁用 write_doc（不向模型提供写工具）')
     .option(
       '--runtime <runtime>',
-      'Agent 运行时：legacy（默认，直接工具循环）| graph（外层 StateGraph + 校验）',
-      'legacy'
+      'Agent 运行时：graph（默认，StateGraph + 校验 + 审批恢复）| legacy（直接工具循环，兼容回退）',
+      'graph'
     )
     .option(
       '--resume <threadId>',

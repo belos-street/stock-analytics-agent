@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 
 /**
- * Stock Analytics Skill V3.0 - 薄入口
+ * Stock Analytics Skill V4.0 - 薄入口
  *
  * 只做参数解析与分发：
  * - AI agent 模式（--agent / --ask）→ src/agent/

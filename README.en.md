@@ -2,7 +2,7 @@
 
 [简体中文](README.md) | English
 
-> 🚀 **V3.1** (Nov 2026) — FullQuote data layer (PE/PB/52-week/turnover), tool-computed statistics, call governance, report output with structure checks, and 25 investment skills with unified conventions and mandatory bear-case coverage.
+> 🚀 **V4.0** (Dec 2026) — Graph runtime (route → agent → verify → revise → approval → commit → finalize) with deterministic checks and bounded revision; `write_doc` deferred writes with `interrupt` approval + `--resume` recovery; 12 built-in tools (`read_doc` / `write_doc`); context budget, REPL compaction, and trace diagnostics.
 
 An LLM-powered investment analysis agent for individual investors. It combines a modular **skill pack**, a local **market-data CLI**, and **two runtime modes** to support market analysis, portfolio review, and asset allocation.
 
@@ -26,7 +26,7 @@ An LLM-powered investment analysis agent for individual investors. It combines a
 | **Works with** | Trae / Cursor / Codex and other IDE agents | Any terminal, no IDE required |
 | **LLM** | Provided by the host IDE agent | Configure API key / model in `.env` |
 | **Start** | Point the agent at `AGENTS.md` | `bun run main.ts --ask "..."` |
-| **Data access** | Agent calls the data CLI | Agent uses 11 built-in tools |
+| **Data access** | Agent calls the data CLI | Agent uses 12 built-in tools (graph runtime by default; `--runtime legacy` to fall back) |
 | **Best for** | Ad-hoc analysis inside the IDE | Scripts, multi-turn REPL, pipelines |
 
 **Mode 2 usage**
@@ -78,7 +78,7 @@ graph TB
     end
 
     subgraph Data["⚙️ Data layer · src/"]
-        CLI["main.ts<br/>cli / data / agent / format"]
+        CLI["main.ts<br/>cli / domain / data / agent"]
         STATS["stats.ts<br/>returns / drawdown / vol / corr / beta"]
         SDK["quotes / funds / kline / dividends"]
     end
@@ -86,7 +86,7 @@ graph TB
     Market["Eastmoney / Tiantian Fund<br/>A-shares · HK · US · funds"]
 
     M1 -->|"load_skill + call CLI"| Skill
-    M2 -->|"11 tools + load_skill"| Skill
+    M2 -->|"12 tools + load_skill"| Skill
     M1 --> Data
     M2 --> Data
     CLI --> STATS

@@ -2,11 +2,11 @@
 
 [English](README.en.md) | 简体中文
 
-> 🚀 **V3.1 升级** - 2026年11月
-> - **数据地基**：FullQuote（PE/PB/52 周/换手/量比）+ 市场总览 + 持仓快照
-> - **计算层**：区间收益 / 回撤 / 波动 / 相关性 / beta 由工具计算，不靠心算
-> - **调用治理**：单轮 ≤8 次、同参去重、递归上限
-> - **报告输出**：`--out` 落盘 + 结构检查 + 合规词表
+> 🚀 **V4.0 升级** - 2026年12月
+> - **图运行时**：外层 StateGraph（route → agent → verify → revise → approval → commit → finalize）+ 确定性校验与有界修订，默认启用；`--runtime legacy` 可回退
+> - **审批与恢复**：模型自发写文件走 `interrupt` + `confirmWrite`，`--resume <threadId>` 跨进程恢复（`bun:sqlite` checkpoint 落 `.agent-sessions/`）
+> - **工具面 12 个**：`read_doc`（watchlist/ + reports/）与 `write_doc`（延迟写 + 原子落盘 + 报告结构检查）
+> - **上下文与观测**：单轮预算 ≤12 次、REPL 历史超 30,000 字自动压缩、trace 含耗时/字节/状态（stderr）
 > - **双模式**：托管 Agent 直读技能包（模式1）+ 自托管 LangChain.js CLI Agent（模式2）
 > - **25 个投资 skill**，口径统一、可核验、含空方论点
 
@@ -35,7 +35,7 @@ Stock Analytics Agent 是一个基于大语言模型（LLM）的股市投资分�
 | **适用** | Trae / Cursor / Codex 等 IDE Agent | 终端独立对话，无需 IDE |
 | **LLM** | 由 IDE Agent 提供，无需配置 | 需 `.env` 配置 API key / 模型 |
 | **启动** | 把 `AGENTS.md` 给 Agent 即可 | `bun run main.ts --ask "..."` |
-| **数据** | Agent 调 CLI 取数 | Agent 内置 11 个 tools 取数 |
+| **数据** | Agent 调 CLI 取数 | Agent 内置 12 个 tools 取数 |
 | **场景** | 开发环境顺手分析 | 脚本化、多轮 REPL、管道集成 |
 
 **模式 2 用法**：
@@ -49,9 +49,12 @@ bun run main.ts --ask "生成今日持仓日报" --out reports/daily_report_2026
 
 # 多轮对话（REPL，输入 exit 退出）
 bun run main.ts --agent
+
+# 兼容回退到旧运行时（直接工具循环）
+bun run main.ts --ask "帮我分析一下招商银行的基本面" --runtime legacy
 ```
 
-## Agent 工具（11 个）
+## Agent 工具（12 个）
 
 | 工具 | 用途 |
 |---|---|
@@ -63,7 +66,8 @@ bun run main.ts --agent
 | `load_skill` | 加载投资方法论全文（路径白名单） |
 | `get_market_overview` | 5 个核心指数 + 两市成交额；缺失项显式声明 |
 | `get_portfolio_snapshot` | 持仓金额/占比/drift/上限；仅份额与成本齐全时算盈亏 |
-| `read_watchlist` | 列出/读取 `watchlist/` 历史调查（只读，限目录内 md/html） |
+| `read_doc` | 列出/读取 `watchlist/` 或 `reports/` 文档（只读，限目录内 md/html） |
+| `write_doc` | 写 `watchlist/` 或 `reports/`（仅这两个目录；默认需确认或 `--allow-write`；reports/*.md 自动结构检查） |
 | `compute_series_stats` | 区间收益/回撤/波动/corr/beta/价格分位 |
 | `web_search` | 新闻/公告/政策（`SEARCH_PROVIDER=deepseek` 复用 LLM key；其他 provider 需 `SEARCH_API_KEY`） |
 
@@ -182,7 +186,7 @@ graph TB
     end
 
     subgraph Data["⚙️ 数据层 · src/"]
-        CLI["main.ts<br/>cli / data / agent / format"]
+        CLI["main.ts<br/>cli / domain / data / agent"]
         STATS["stats.ts<br/>收益 / 回撤 / 波动 / corr / beta"]
         SDK["行情 / 基金 / K线 / 股息"]
     end
@@ -190,7 +194,7 @@ graph TB
     Market["东方财富 / 天天基金<br/>A股 · 港股 · 美股 · 基金"]
 
     M1 -->|"load_skill + 调 CLI"| Skill
-    M2 -->|"11 个 tools + load_skill"| Skill
+    M2 -->|"12 个 tools + load_skill"| Skill
     M1 --> Data
     M2 --> Data
     CLI --> STATS
@@ -280,6 +284,10 @@ bun run main.ts [options]
 | `--ask <question>` | 向 AI 助手提单个问题（模式2） | `--ask "分析招商银行"` |
 | `--out <path>` | 把 `--ask` 的最终回答写入 Markdown 并做结构检查 | `--out reports/daily.md` |
 | `--agent` | 进入 AI 多轮对话（模式2） | `--agent` |
+| `--runtime <mode>` | Agent 运行时：graph（默认）\| legacy（回退） | `--runtime legacy` |
+| `--allow-write` | 非 TTY 下放行模型自发的 `write_doc` 写入 | `--allow-write` |
+| `--no-write` | 本轮禁用 `write_doc` | `--no-write` |
+| `--resume <threadId>` | 恢复暂停在审批处的图会话（仅 graph） | `--resume graph-...` |
 
 > stdout 只输出数据，标题/提示走 stderr，可直接管道给 JSON 解析工具。
 
@@ -342,21 +350,17 @@ Agent：
 stock-analytics-agent/
 ├── main.ts                  # 薄入口：解析参数 → 分发
 ├── src/
-│   ├── cli/                 # program/query/render（CLI 编排、渲染、spinner）
-│   ├── data/                # sdk/dividend/stats（行情、净值、股息、K线、统计）
-│   ├── agent/               # config/index/run/skills/tools/position/trace/envelope/compliance
-│   ├── format.ts            # 输出格式化
-│   ├── types.ts             # 集中类型定义
+│   ├── core/                # paths/types/envelope（跨层契约）
+│   ├── domain/              # stats/compliance（纯领域，无 IO）
+│   ├── data/                # sdk/dividend/position（外部适配与文件 IO）
+│   ├── cli/                 # program/query/render/format（CLI 编排与渲染）
+│   ├── agent/
+│   │   ├── runtime/         # agent/prompt/run/config/skills/compact/trace + graph/（StateGraph + checkpointer）
+│   │   └── tools/           # quotes/market/analytics/portfolio/skill/web/docs/runtime/gateway
 │   └── index.ts             # 统一导出
-├── test/                    # bun test 用例 + golden fixture
-├── .agents/
-│   ├── skills/              # 25 个投资 skill
-│   ├── business/            # html-report / report-review / skill-quality-review
-│   ├── dev/                 # belos-street / bun / grill-me
-│   ├── rules/               # project_rules / memory / agent_brief
-│   └── memory/decisions.md  # 决策日志
-├── upgrade/v3.0/            # 3.0 升级归档
-├── upgrade/v3.1/            # 3.1 方案、评审与基线说明
+├── test/                    # bun test（core/domain/agent/data）+ helpers + golden fixture
+├── .agents/                 # skills（25）/ business / dev / rules / memory（decisions.md）
+├── upgrade/v4.0/            # 4.0 计划、spike 报告与脚本、eval_seed.md（v3.0/v3.1 归档在 upgrade/）
 ├── AGENTS.md                # Agent 配置（skill 路由、场景映射）
 ├── position.example.md      # 持仓配置模板
 ├── .env.example             # LLM 配置模板（模式2）
@@ -392,6 +396,7 @@ stock-analytics-agent/
 - 仅供学习参考，**不构成投资建议**
 - 投资有风险，入市需谨慎
 - 回答附「溯源清单」供核验，量化口径以文档标注为准
+- 图运行时会话 checkpoint 落 `.agent-sessions/`（已忽略，不上传）
 
 ## 许可证
 

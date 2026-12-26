@@ -13,6 +13,7 @@ import {
 import { WATCHLIST_DIR, REPORTS_DIR } from '../../src/core/paths'
 import {
   agentTools,
+  governTool,
   loadSkillTool,
   resetToolRuntime
 } from '../../src/agent/tools'
@@ -298,6 +299,20 @@ describe('图运行时 · 路由 / 校验 / 网关（离线）', () => {
     expect(gw?.evidence[0].asOf).toBeDefined()
     expect(gw?.evidence[0].argsDigest.length).toBe(16)
     expect(gw?.evidence[1].cached).toBe(true)
+  })
+
+  test('网关：预算拒绝不计入 stepsUsed 与证据台账（stepsUsed ≤ maxSteps）', async () => {
+    resetToolRuntime()
+    startGateway()
+    const stub = governTool('stub', async () => 'ok')
+    // 逐次调用以验证预算计数（顺序执行是断言前提）
+    for (let i = 0; i < 13; i++) {
+      // eslint-disable-next-line no-await-in-loop
+      await stub({ i })
+    }
+    const gw = getGateway()
+    expect(gw?.stepsUsed).toBe(12)
+    expect(gw?.evidence).toHaveLength(12)
   })
 
   test('graphInputSchema：空问题被拒绝', () => {

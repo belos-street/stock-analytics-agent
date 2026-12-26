@@ -80,13 +80,23 @@ interface EnvelopeLike {
   meta?: { asOf?: unknown; asOfKind?: unknown; cached?: unknown }
 }
 
-/** governTool 每次调用后登记一条证据（含预算拒绝 / 失败 / memo 命中） */
+/** governTool 每次调用后登记一条证据（含失败 / memo 命中；预算拒绝不计入） */
 export function recordToolResult(
   name: string,
   args: unknown,
   result: string
 ): void {
   if (!state) return
+  let parsed: EnvelopeLike | null = null
+  try {
+    parsed = JSON.parse(result) as EnvelopeLike
+  } catch {
+    parsed = null // 非 JSON 输出（如测试桩）只记字节数
+  }
+  // 预算拒绝不是有效取证：不计步数、不进证据台账，保证 stepsUsed ≤ maxSteps
+  if (parsed?.ok === false && parsed.error?.code === 'TOOL_BUDGET_EXCEEDED') {
+    return
+  }
   state.stepsUsed += 1
   const item: EvidenceItem = {
     tool: name,
@@ -94,19 +104,14 @@ export function recordToolResult(
     argsDigest: digestArgs(args),
     bytes: Buffer.byteLength(result, 'utf-8')
   }
-  try {
-    const parsed = JSON.parse(result) as EnvelopeLike
-    if (parsed?.ok === true && parsed.meta) {
-      if (typeof parsed.meta.asOf === 'string') item.asOf = parsed.meta.asOf
-      if (typeof parsed.meta.asOfKind === 'string') {
-        item.asOfKind = parsed.meta.asOfKind
-      }
-      if (parsed.meta.cached === true) item.cached = true
-    } else if (parsed?.ok === false && typeof parsed.error?.code === 'string') {
-      item.errorCode = parsed.error.code
+  if (parsed?.ok === true && parsed.meta) {
+    if (typeof parsed.meta.asOf === 'string') item.asOf = parsed.meta.asOf
+    if (typeof parsed.meta.asOfKind === 'string') {
+      item.asOfKind = parsed.meta.asOfKind
     }
-  } catch {
-    // 非 JSON 输出（如测试桩）只记字节数
+    if (parsed.meta.cached === true) item.cached = true
+  } else if (parsed?.ok === false && typeof parsed.error?.code === 'string') {
+    item.errorCode = parsed.error.code
   }
   state.evidence.push(item)
 }
