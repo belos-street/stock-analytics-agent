@@ -14,6 +14,7 @@ import {
   type MissingField
 } from '../../core/envelope'
 import type { RawFundQuote, StockQuote } from '../../core/types'
+import { recordToolResult } from './gateway'
 
 /** 保留两位小数 */
 export const r2 = (v: number): number => Math.round(v * 100) / 100
@@ -163,26 +164,32 @@ export function resetToolRuntime(): void {
   toolMemo.clear()
 }
 
-/** 包装工具执行：预算拦截 + 同参回放；超限返回 JSON 错误而不抛异常 */
+/** 包装工具执行：预算拦截 + 同参回放 + 网关记账；超限返回 JSON 错误而不抛异常 */
 export function governTool<A>(
   name: string,
   run: (args: A) => Promise<string> | string
 ) {
   return async (args: A): Promise<string> => {
     toolCalls += 1
+    let result: string
     if (toolCalls > TOOL_BUDGET) {
-      return fail('TOOL_BUDGET_EXCEEDED', '请基于已获取数据作答')
+      result = fail('TOOL_BUDGET_EXCEEDED', '请基于已获取数据作答')
+    } else {
+      const key = `${name}:${JSON.stringify(args)}`
+      const cached = toolMemo.get(key)
+      if (cached !== undefined) {
+        result = markCached(cached)
+      } else {
+        try {
+          result = await run(args)
+          toolMemo.set(key, result)
+        } catch {
+          // 失败不写 memo，避免把一次性故障固化成同一轮的“事实”
+          result = fail('UPSTREAM_ERROR', '工具执行失败，请稍后重试', true)
+        }
+      }
     }
-    const key = `${name}:${JSON.stringify(args)}`
-    const cached = toolMemo.get(key)
-    if (cached !== undefined) return markCached(cached)
-    try {
-      const result = await run(args)
-      toolMemo.set(key, result)
-      return result
-    } catch {
-      // 失败不写 memo，避免把一次性故障固化成同一轮的“事实”
-      return fail('UPSTREAM_ERROR', '工具执行失败，请稍后重试', true)
-    }
+    recordToolResult(name, args, result)
+    return result
   }
 }

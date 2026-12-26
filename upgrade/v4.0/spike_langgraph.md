@@ -22,7 +22,7 @@
 
 ## 2. 方法
 
-- `replay_llm.ts`：`Bun.serve` 启随机端口，脚本化回放 `/chat/completions`（支持 `stream:true` SSE 与 `tool_calls`）；`useReplayEnv()` 把 `OPENAI_BASE_URL` 指到本地服务，`createInvestAgent` 原样使用。
+- `replay_llm.ts`（P6 起移至 `test/helpers/replay_llm.ts`，spike 与图级单测共用）：`Bun.serve` 启随机端口，脚本化回放 `/chat/completions`（支持 `stream:true` SSE 与 `tool_calls`）；`useReplayEnv()` 把 `OPENAI_BASE_URL` 指到本地服务，`createInvestAgent` 原样使用。
 - `spike_harness.ts`：baseline 复刻 `runWithProgress` 的事件收集（`calls` / `answer` / 流式分片 / stderr 诊断行）；graph 用 `graph.streamEvents` 同口径投影。
 - `spike_graph.ts`：按计划 §5.3 / §5.5 简化的外层图 `route → agent → verify → revise / approval → commit → finalize`，State 19 个字段；`agent` 节点包装真实 `createInvestAgent`（S1/S2/S4），S3 用确定性 `agent` 节点（真实 `load_skill` + `planWrite`）。
 - 每个判据独立脚本：`s1_wrap.ts`、`s2_stream.ts`、`s3_interrupt.ts` + `s3_resume.ts`、`s4_serialize.ts`；`run_all.ts` 汇总。

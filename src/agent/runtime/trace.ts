@@ -90,6 +90,40 @@ export function renderTrace(calls: ToolCallRecord[]): string {
   return lines.join('\n')
 }
 
+/** 流式 chunk 文本（与 run.ts / 图运行器同一口径） */
+export function chunkText(chunk: unknown): string {
+  return outputText(chunk)
+}
+
+/**
+ * 工具结束事件：补齐耗时 / 字节 / 状态；优先按 run_id 对应，缺失时按同名未完成记录兜底。
+ * legacy（run.ts）与图运行器共用（§3.3）。
+ */
+export function finishToolCall(
+  calls: ToolCallRecord[],
+  starts: Map<string, { index: number; at: number }>,
+  ev: {
+    event: string
+    name?: string
+    run_id?: string
+    data?: { output?: unknown }
+  }
+): void {
+  const start = ev.run_id ? starts.get(ev.run_id) : undefined
+  if (ev.run_id) starts.delete(ev.run_id)
+  const index =
+    start?.index ??
+    calls.findLastIndex((c) => c.name === ev.name && c.ms === undefined)
+  const call = calls[index]
+  if (!call) return
+  call.ms = Math.round(performance.now() - (start?.at ?? performance.now()))
+  if (ev.event === 'on_tool_error') {
+    call.errorCode = 'TOOL_ERROR'
+    return
+  }
+  Object.assign(call, parseToolOutput(ev.data?.output))
+}
+
 /**
  * 从工具输出读取状态（§3.3）：bytes 取输出字节数，
  * errorCode / cached 从信封读取（on_tool_end 的 output 可能是 ToolMessage，取 content）。

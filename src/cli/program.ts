@@ -23,6 +23,8 @@ export interface CliOptions {
   allowWrite: boolean
   /** commander 的 `--no-write` 产出 write=false（省略时为 true） */
   write: boolean
+  /** Agent 运行时：legacy（默认）| graph */
+  runtime: string
 }
 
 /** 构建并解析 CLI program，返回类型化选项 */
@@ -52,6 +54,11 @@ export function buildProgram(): CliOptions {
     .option('--out <path>', '将 --ask 的最终回答写入 markdown 文件', '')
     .option('--allow-write', '非 TTY 下放行模型自发的 write_doc 写入', false)
     .option('--no-write', '本轮禁用 write_doc（不向模型提供写工具）')
+    .option(
+      '--runtime <runtime>',
+      'Agent 运行时：legacy（默认，直接工具循环）| graph（外层 StateGraph + 校验）',
+      'legacy'
+    )
     .parse(process.argv)
 
   return program.opts<CliOptions>()

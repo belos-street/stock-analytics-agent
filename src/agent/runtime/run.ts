@@ -23,9 +23,10 @@ import {
 import { checkCompliance } from '../../domain/compliance'
 import { loadPositionBrief } from '../../data/position'
 import { compactHistory, summarizeHistory } from './compact'
+import { runInvestGraph } from './graph/runner'
 import {
   describeToolCall,
-  parseToolOutput,
+  finishToolCall,
   renderTrace,
   renderTraceDiagnostics,
   type ToolCallRecord
@@ -52,10 +53,12 @@ interface AgentResultLike {
 /** agent 类型：从 createInvestAgent 推导，避免 any 且与真实签名匹配 */
 type AgentLike = ReturnType<typeof createInvestAgent>
 
-/** 运行选项（来自 CLI --allow-write / --no-write） */
+/** 运行选项（来自 CLI --allow-write / --no-write / --runtime） */
 export interface AgentRunOptions {
   allowWrite?: boolean
   noWrite?: boolean
+  /** 运行时：legacy（默认，直接工具循环）或 graph（外层 StateGraph + 校验） */
+  runtime?: 'legacy' | 'graph'
 }
 
 /** 写确认提示语（与 docs.ts 同一信息口径） */
@@ -230,32 +233,6 @@ async function runWithProgress(
   return { answer, calls }
 }
 
-/** 工具结束事件：补齐耗时 / 字节 / 状态；优先按 run_id 对应，缺失时按同名未完成记录兜底 */
-function finishToolCall(
-  calls: ToolCallRecord[],
-  starts: Map<string, { index: number; at: number }>,
-  ev: {
-    event: string
-    name?: string
-    run_id?: string
-    data?: { output?: unknown }
-  }
-): void {
-  const start = ev.run_id ? starts.get(ev.run_id) : undefined
-  if (ev.run_id) starts.delete(ev.run_id)
-  const index =
-    start?.index ??
-    calls.findLastIndex((c) => c.name === ev.name && c.ms === undefined)
-  const call = calls[index]
-  if (!call) return
-  call.ms = Math.round(performance.now() - (start?.at ?? performance.now()))
-  if (ev.event === 'on_tool_error') {
-    call.errorCode = 'TOOL_ERROR'
-    return
-  }
-  Object.assign(call, parseToolOutput(ev.data?.output))
-}
-
 /** 合规命中后让模型重写一次；请求失败时保留原文 */
 async function rewriteForCompliance(
   agent: AgentLike,
@@ -299,6 +276,9 @@ export async function askOnce(
   out?: string,
   options: AgentRunOptions = {}
 ): Promise<string> {
+  if (options.runtime === 'graph') {
+    return askOnceGraph(question, out, options)
+  }
   const writeEnabled = options.noWrite !== true
   const agent = createInvestAgent(await renderRuntimeContext(), {
     writeEnabled
@@ -339,6 +319,29 @@ export async function askOnce(
   }
   const trace = renderTrace(calls)
   return trace ? `${renderMarkdown(answer)}\n${trace}` : renderMarkdown(answer)
+}
+
+/** 图运行时单次问答：校验 / 修订在图内完成，--out 仍属用户显式授权（免确认，不进图） */
+async function askOnceGraph(
+  question: string,
+  out?: string,
+  options: AgentRunOptions = {}
+): Promise<string> {
+  const writeEnabled = options.noWrite !== true
+  const confirmPrompt = writeEnabled ? createAskConfirm() : undefined
+  const result = await runInvestGraph(question, {
+    runtimeContext: await renderRuntimeContext(),
+    writeEnabled,
+    allowWrite: options.allowWrite,
+    confirmPrompt
+  })
+  if (out) saveReport(out, result.answer)
+  // TTY：图运行器已块流式输出；非 TTY：一次性渲染成品 + 溯源（与 legacy 输出格式一致）
+  if (process.stdout.isTTY === true) return ''
+  const trace = renderTrace(result.calls)
+  return trace
+    ? `${renderMarkdown(result.answer)}\n${trace}`
+    : renderMarkdown(result.answer)
 }
 
 /** REPL 每轮开始前的历史压缩：超阈值则摘要并替换，失败保留原历史（§3.2） */
@@ -405,16 +408,36 @@ export async function chatLoop(options: AgentRunOptions = {}): Promise<void> {
         // 多轮压缩（§3.2）：累计超阈值时生成摘要，替换最近 2 轮以外的历史
         // eslint-disable-next-line no-await-in-loop
         await compactIfNeeded(history)
-        // 每轮重建 agent：运行时上下文（日期/交易日）随轮次更新
-        const agent = createInvestAgent(await renderRuntimeContext(), {
-          writeEnabled
-        })
-        // 对话循环需逐轮顺序处理（上一轮回答进入下一轮上下文），await-in-loop 是设计必然
-        // eslint-disable-next-line no-await-in-loop
-        const { answer, calls } = await runWithProgress(agent, history, {
-          allowWrite: options.allowWrite,
-          confirmPrompt
-        })
+        let answer = ''
+        let calls: ToolCallRecord[] = []
+        if (options.runtime === 'graph') {
+          // 图运行时：history 去掉刚 push 的当前问题，作为最近轮次上下文传入
+          // eslint-disable-next-line no-await-in-loop
+          const runtimeContext = await renderRuntimeContext()
+          // eslint-disable-next-line no-await-in-loop
+          const result = await runInvestGraph(trimmed, {
+            runtimeContext,
+            writeEnabled,
+            allowWrite: options.allowWrite,
+            confirmPrompt,
+            history: history.slice(0, -1)
+          })
+          answer = result.answer
+          calls = result.calls
+        } else {
+          // 每轮重建 agent：运行时上下文（日期/交易日）随轮次更新
+          const agent = createInvestAgent(await renderRuntimeContext(), {
+            writeEnabled
+          })
+          // 对话循环需逐轮顺序处理（上一轮回答进入下一轮上下文），await-in-loop 是设计必然
+          // eslint-disable-next-line no-await-in-loop
+          const result = await runWithProgress(agent, history, {
+            allowWrite: options.allowWrite,
+            confirmPrompt
+          })
+          answer = result.answer
+          calls = result.calls
+        }
         history.push({ role: 'assistant', content: answer })
         // TTY：块流式已输出，仅补溯源；非 TTY 不适用（REPL 必为 TTY），此处兜底渲染
         if (process.stdout.isTTY !== true) {

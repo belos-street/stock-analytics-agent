@@ -7,7 +7,11 @@
 import { deepStrictEqual } from 'node:assert/strict'
 import { createInvestAgent } from '../../../src/agent/runtime/agent'
 import { resetToolRuntime } from '../../../src/agent/tools'
-import { startReplayServer, useReplayEnv, type ReplayStep } from './replay_llm'
+import {
+  startReplayServer,
+  useReplayEnv,
+  type ReplayStep
+} from '../../../test/helpers/replay_llm'
 import { chunkText, isAgentNodeEvent } from './spike_harness'
 import { buildRealAgentGraph } from './spike_graph'
 import { createChecker } from './spike_check'

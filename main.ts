@@ -25,11 +25,22 @@ async function main() {
 
   // AI agent 模式
   if (options.agent || options.ask) {
+    const runtime: 'legacy' | 'graph' | null =
+      options.runtime === 'graph'
+        ? 'graph'
+        : options.runtime === 'legacy'
+          ? 'legacy'
+          : null
+    if (!runtime) {
+      console.error('--runtime 仅支持 legacy | graph')
+      process.exit(1)
+    }
     try {
       const { askOnce, chatLoop } = await import('./src/agent/runtime/run')
       const runOptions = {
         allowWrite: options.allowWrite,
-        noWrite: options.write === false
+        noWrite: options.write === false,
+        runtime
       }
       if (options.ask) {
         console.log(await askOnce(options.ask, options.out, runOptions))

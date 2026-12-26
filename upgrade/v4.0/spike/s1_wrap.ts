@@ -8,7 +8,11 @@ import { deepStrictEqual } from 'node:assert/strict'
 import { existsSync, readFileSync, rmSync } from 'fs'
 import { join } from 'path'
 import { WATCHLIST_DIR } from '../../../src/core/paths'
-import { startReplayServer, useReplayEnv, type ReplayStep } from './replay_llm'
+import {
+  startReplayServer,
+  useReplayEnv,
+  type ReplayStep
+} from '../../../test/helpers/replay_llm'
 import { runBaseline, runGraph } from './spike_harness'
 import { createChecker } from './spike_check'
 

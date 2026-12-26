@@ -23,6 +23,7 @@ import { fail, localISO, ok } from '../../core/envelope'
 import type { EnvelopeMeta } from '../../core/envelope'
 import { PROJECT_ROOT, REPORTS_DIR, WATCHLIST_DIR } from '../../core/paths'
 import { fetchMeta, governTool } from './runtime'
+import { recordPendingWrite } from './gateway'
 
 /** 单次读取上限，避免超长报告挤爆上下文 */
 const MAX_CONTENT = 30000
@@ -421,6 +422,7 @@ export const writeDocTool = tool(
       const pending = planned.pending
       // 图模式（P6 起）：只登记提案，不落盘、不弹确认，由 approval / commit 接手
       if (isWriteDeferred()) {
+        recordPendingWrite(pending)
         return ok(
           {
             pending: true,

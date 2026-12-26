@@ -1,6 +1,6 @@
 # v4.0 升级计划：工具面、运行时与目录结构
 
-> 状态：P0–P5 已完成（D24–D37 已落 `.agents/memory/decisions.md`；测试门禁已拆分；`src/core/paths.ts` 单一根锚点；目录迁移到 `core / domain / data / cli / agent.runtime / agent.tools`；`read_doc` / `write_doc` 与 `--allow-write` / `--no-write` 已上线，工具 12 个；`TOOL_BUDGET` 12 / `recursionLimit` 26、REPL 上下文压缩、trace 耗时/字节诊断已上线；P5 spike 四条判据通过，见 [spike_langgraph.md](./spike_langgraph.md)）；P6 待开始
+> 状态：P0–P6 已完成（D24–D37 已落 `.agents/memory/decisions.md`；测试门禁已拆分；`src/core/paths.ts` 单一根锚点；目录迁移到 `core / domain / data / cli / agent.runtime / agent.tools`；`read_doc` / `write_doc` 与 `--allow-write` / `--no-write` 已上线，工具 12 个；`TOOL_BUDGET` 12 / `recursionLimit` 26、REPL 上下文压缩、trace 耗时/字节诊断已上线；P5 spike 四条判据通过，见 [spike_langgraph.md](./spike_langgraph.md)；P6 图运行时 `--runtime=graph` 上线（route → agent → verify → revise → approval/commit → finalize、write_doc 延迟写入 pendingWrites、图级单测覆盖失败→修订→通过 / 超限降级，默认仍 legacy））；P7 待开始
 > 基线：v3.1.1（11 个工具；离线用例 52 通过 / 0 失败，golden 2 通过，网络用例 7 条单列）
 > 范围：模式 2 自托管 CLI Agent（`main.ts` + `src/agent/`）；模式 1（`AGENTS.md` + skills 的 hosted agent）不变
 > 修订：本稿替代初版，并合并原 v4.1 LangGraph 方案（不拆版本）。初版问题逐条处理见 [附录 A](#附录-a--初版评审处理对照)；二轮评审处理见 [附录 B](#附录-b--二轮评审处理对照)。
@@ -334,7 +334,7 @@ test/
 | # | 判据 | 通过标准 | 失败则 |
 |---|---|---|---|
 | S1 | 包裹 | 用固定 mock / 回放模型（真实 LLM 在 temperature≈0 下也不保证确定性），`StateGraph` + `agent` 节点包住 `createInvestAgent` 后，事件序列与终态（answer、trace、落盘内容）与现版本结构等价 | 放弃图化 |
-| S2 | 嵌套流式 | `graph.streamEvents(..., {version:'v2'})` 能按 `metadata.langgraph_node === 'agent'` 过滤出 `on_chat_model_stream`，块流式渲染不乱序、不重复 | 先解决流式，不进入 P6 |
+| S2 | 嵌套流式 | `graph.streamEvents(..., {version:'v2'})` 能按 `metadata.langgraph_node === 'agent'` 过滤出 `on_chat_model_stream`，块流式渲染不乱序、不重复（P5 实测：嵌套事件 `langgraph_node` 被内层节点覆盖，改按 `metadata.langgraph_checkpoint_ns` 以 `agent:` 开头过滤） | 先解决流式，不进入 P6 |
 | S3 | 中断恢复 | `approval` 节点 `interrupt()` → 进程退出 → `--resume` 从审批处继续，**不重复已完成的工具调用** | 降级为“只支持进程内审批”，`--resume` 移出本期 |
 | S4 | 序列化 | State 全 JSON 可序列化；LangChain 消息转纯结构后往返不失真（工具调用 / tool 结果） | 缩小 State 字段，或放弃 checkpointer |
 
@@ -379,7 +379,7 @@ S3 还要求：恢复后的证据台账（`evidence`）与恢复前一致，且 
 | `revisionCount` / `maxReplan` | number | 有界修订 |
 | `stepsUsed` / `maxSteps` / `elapsedMs` | number | 预算与观测 |
 | `cost` | number \| null | 模型回调不返回 usage 时记 `null`，不估算 |
-| `approval` | `{ required, approved?, by?, note? }` | interrupt 恢复载荷 |
+| `approvalResult` | `{ required, approved?, by?, note? }` | interrupt 恢复载荷（节点名 `approval` 不能与 State 字段同名，故字段名用 `approvalResult`） |
 | `degraded` / `uncertainty` | boolean / string | 预算耗尽或校验失败兜底 |
 | `trace` | 数组（append reducer） | 工具调用与节点流转 |
 
