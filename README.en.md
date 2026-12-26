@@ -63,9 +63,9 @@ bun run check                          # typecheck + unit tests + golden + lint
 
 ## Architecture
 
-![v4.0 runtime graph: outer StateGraph + inner ReactAgent](upgrade/v4.0/graph.svg)
+![v4.0 runtime graph: outer StateGraph + inner ReactAgent](assets/architecture.svg)
 
-> Vector source: [upgrade/v4.0/graph.svg](upgrade/v4.0/graph.svg); design & spike notes: [upgrade/v4.0/upgrade_plan.md](upgrade/v4.0/upgrade_plan.md), [upgrade/v4.0/spike_langgraph.md](upgrade/v4.0/spike_langgraph.md).
+> Vector source: [assets/architecture.svg](assets/architecture.svg).
 
 - **Agent layer** — two modes: mode 1 is a hosted IDE agent reading `AGENTS.md` + skills; mode 2 is the self-hosted CLI agent whose default graph runtime runs `route → agent → verify → revise → approval → commit → finalize` (the `agent` node wraps `createInvestAgent`'s tool loop; `--runtime legacy` falls back)
 - **Approval & recovery** — model-initiated `write_doc` is deferred into `pendingWrites`, approved via `interrupt()` + `confirmWrite()`, and committed by the single `commit` node; `bun:sqlite` checkpoints live in `.agent-sessions/`, enabling `--resume <threadId>` across processes

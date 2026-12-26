@@ -171,9 +171,9 @@ bun run main.ts --ask "帮我分析一下招商银行的基本面" --runtime leg
 
 ## 系统架构
 
-![v4.0 运行时图：外层 StateGraph + 内层 ReactAgent](upgrade/v4.0/graph.svg)
+![v4.0 运行时图：外层 StateGraph + 内层 ReactAgent](assets/architecture.svg)
 
-> 矢量源文件：[upgrade/v4.0/graph.svg](upgrade/v4.0/graph.svg)；图化设计与 spike 结论见 [upgrade/v4.0/upgrade_plan.md](upgrade/v4.0/upgrade_plan.md) 与 [upgrade/v4.0/spike_langgraph.md](upgrade/v4.0/spike_langgraph.md)。
+> 矢量源文件：[assets/architecture.svg](assets/architecture.svg)。
 
 **分层说明**：
 - **Agent 层**：两种使用模式——模式 1 托管 IDE Agent 直读 `AGENTS.md` + skills；模式 2 自托管 CLI Agent 默认 graph 运行时（`route → agent → verify → revise → approval → commit → finalize`，`agent` 节点内沿用 `createInvestAgent` 工具循环；`--runtime legacy` 可回退）
@@ -334,7 +334,7 @@ stock-analytics-agent/
 │   └── index.ts             # 统一导出
 ├── test/                    # bun test（core/domain/agent/data）+ helpers + golden fixture
 ├── .agents/                 # skills（25）/ business / dev / rules / memory（decisions.md）
-├── upgrade/v4.0/            # 4.0 计划、spike 报告与脚本、eval_seed.md（v3.0/v3.1 归档在 upgrade/）
+├── assets/architecture.svg  # v4.0 运行时架构图（SVG）
 ├── AGENTS.md                # Agent 配置（skill 路由、场景映射）
 ├── position.example.md      # 持仓配置模板
 ├── .env.example             # LLM 配置模板（模式2）
